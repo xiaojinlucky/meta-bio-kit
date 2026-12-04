@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+"""Lightweight pre-plot semantic check (stdlib only).
+
+Validates a minimal plot specification JSON BEFORE writing or running plotting
+code, blocking cross-level mixing, incompatible units/scales, unbacked custom
+composite metrics, defensive main-figure clutter, and ad-hoc ugly fallbacks.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+VALID_BIOLOGICAL_LEVELS = {
+    "compartment",
+    "cell_subtype",
+    "single_gene",
+    "gene_program",
+    "tf_activity",
+    "pathway",
+    "cell_communication",
+    "sample_clinical",
+    "spatial_region",
+}
+
+VALID_METRIC_FAMILIES = {
+    "proportion",
+    "fold_change",
+    "expression",
+    "percent_positive",
+    "enrichment_score",
+    "communication_weight",
+    "activity_score",
+    "hazard_ratio",
+    "count",
+    "rank",
+    "correlation",
+    "survival",
+    "spatial_metric",
+}
+
+VALID_AGGREGATION_UNITS = {
+    "single_cell",
+    "cell_subtype",
+    "sample",
+    "patient",
+    "spot_region",
+    "gene_set",
+}
+
+VALID_VISUAL_TIERS = {
+    "tier1_reference_panel",
+    "tier2_sfl_catalog",
+    "tier2_integrated_pkg_viz",
+    "tier3_non_quantitative_schematic",
+}
+
+VALID_PROVENANCE = {
+    "published_method",
+    "package_native",
+    "reference_paper",
+    "standard_stat",
+}
+
+INTERNAL_LABEL_PATTERNS = [
+    re.compile(r"\b(?:NI|CZM)\s*\+\s*(?:CZM|NI)\b", re.IGNORECASE),
+    re.compile(r"\b[A-Z]{2,5}\+[A-Z]{2,5}\s+gain\b", re.IGNORECASE),
+    re.compile(r"\b(?:raw_v\d+|post_basic|in-sample|QC_[A-Za-z0-9]+|Step0?\d+[a-z]?|tmp_[A-Za-z0-9]+)\b", re.IGNORECASE),
+]
+
+DEFENSIVE_LABEL_PATTERNS = [
+    re.compile(r"\bAP-1\s+stress\s+control\b", re.IGNORECASE),
+    re.compile(r"\bNot\s+evaluated\b", re.IGNORECASE),
+]
+
+
+def _collect_text_labels(spec: dict[str, Any]) -> list[str]:
+    labels: list[str] = []
+    for key in ("title", "x_label", "y_label", "color_label", "legend_title"):
+        val = spec.get(key)
+        if isinstance(val, str) and val.strip():
+            labels.append(val.strip())
+    for key in ("legend_labels", "row_labels", "column_labels"):
+        vals = spec.get(key)
+        if isinstance(vals, list):
+            for v in vals:
+                if isinstance(v, str) and v.strip():
+                    labels.append(v.strip())
+    for s in spec.get("series") or []:
+        if isinstance(s, dict):
+            for k in ("label", "metric_name", "axis_label"):
+                v = s.get(k)
+                if isinstance(v, str) and v.strip():
+                    labels.append(v.strip())
+    for t in spec.get("tracks") or []:
+        if isinstance(t, dict):
+            for k in ("label", "metric_name", "axis_label"):
+                v = t.get(k)
+                if isinstance(v, str) and v.strip():
+                    labels.append(v.strip())
+    return labels
+
+
+def _check_channel_group(
+    items: list[dict[str, Any]],
+    group_name: str,
+    blocks: list[dict[str, str]],
+) -> None:
+    levels = {
+        str(it.get("biological_level")).strip()
+        for it in items
+        if it.get("biological_level")
+    }
+    units = {
+        str(it.get("unit")).strip().lower()
+        for it in items
+        if it.get("unit")
+    }
+    families = {
+        str(it.get("metric_family")).strip()
+        for it in items
+        if it.get("metric_family")
+    }
+    agg_units = {
+        str(it.get("aggregation_unit")).strip()
+        for it in items
+        if it.get("aggregation_unit")
+    }
+
+    for lv in sorted(levels):
+        if lv not in VALID_BIOLOGICAL_LEVELS:
+            blocks.append({
+                "rule": "biological_level_vocabulary",
+                "detail": f"{group_name} 含未登记生物学层级 '{lv}'，请使用标准枚举：{sorted(VALID_BIOLOGICAL_LEVELS)}",
+            })
+    if len(levels) > 1:
+        blocks.append({
+            "rule": "biological_level_consistency",
+            "detail": f"{group_name} 混排了不同生物学层级 {sorted(levels)}；请拆分为独立单图或改为独立标度多轨道（multi_track）",
+        })
+
+    for mf in sorted(families):
+        if mf not in VALID_METRIC_FAMILIES:
+            blocks.append({
+                "rule": "metric_family_vocabulary",
+                "detail": f"{group_name} 含未登记指标品类 '{mf}'",
+            })
+    if len(units) > 1:
+        blocks.append({
+            "rule": "unit_and_scale_consistency",
+            "detail": f"{group_name} 共用同一坐标轴/色阶但混用了不同单位 {sorted(units)}",
+        })
+    if len(families) > 1:
+        blocks.append({
+            "rule": "metric_family_consistency",
+            "detail": f"{group_name} 共用同一坐标轴/色阶但混用了不同指标品类 {sorted(families)}",
+        })
+
+    for au in sorted(agg_units):
+        if au not in VALID_AGGREGATION_UNITS:
+            blocks.append({
+                "rule": "aggregation_unit_vocabulary",
+                "detail": f"{group_name} 含未登记统计汇总单位 '{au}'",
+            })
+    if len(agg_units) > 1:
+        blocks.append({
+            "rule": "aggregation_unit_consistency",
+            "detail": f"{group_name} 在同一统计对比中混用了不同汇总单位 {sorted(agg_units)}",
+        })
+
+
+def validate_plot_spec(spec: dict[str, Any]) -> dict[str, Any]:
+    blocks: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+
+    plot_code = spec.get("plot_code", "<unnamed>")
+    is_manuscript = bool(spec.get("is_manuscript_fig", True))
+    is_quantitative = bool(spec.get("is_quantitative", True))
+    multi_track = bool(spec.get("multi_track", False))
+
+    # 1. Visual provenance (Tier 1 -> Tier 2 SFL or integrated analysis package viz)
+    tier = str(spec.get("visual_tier") or "").strip()
+    if tier not in VALID_VISUAL_TIERS:
+        blocks.append({
+            "rule": "tiered_visual_provenance",
+            "detail": (
+                f"visual_tier='{tier}' 不合规；禁止直接退化为自由自画图。"
+                "必须声明为 tier1_reference_panel、tier2_sfl_catalog、tier2_integrated_pkg_viz"
+                "（如 SCOP / OmicVerse 等主分析包自带配套可视化）或非定量 tier3_non_quantitative_schematic"
+            ),
+        })
+    elif tier == "tier1_reference_panel":
+        if not str(spec.get("reference_code") or "").strip():
+            blocks.append({
+                "rule": "tier1_reference_missing",
+                "detail": "Tier 1 必须填写 reference_code（如 R1-B）",
+            })
+    elif tier == "tier2_sfl_catalog":
+        if not str(spec.get("template_id") or "").strip():
+            blocks.append({
+                "rule": "tier2_sfl_template_missing",
+                "detail": "Tier 2（SFL 图鉴降级）必须填写具体 template_id",
+            })
+    elif tier == "tier2_integrated_pkg_viz":
+        if not (str(spec.get("package_name") or "").strip() and str(spec.get("plot_function") or "").strip()):
+            blocks.append({
+                "rule": "tier2_pkg_viz_missing",
+                "detail": "Tier 2（主分析包配套可视化）必须填写 package_name（如 SCOP / OmicVerse）与 plot_function",
+            })
+    elif tier == "tier3_non_quantitative_schematic" and is_quantitative:
+        blocks.append({
+            "rule": "tier3_quantitative_disallowed",
+            "detail": "定量数据图禁止使用 tier3_non_quantitative_schematic",
+        })
+
+    # 2. Check biological level, units, scales, provenance
+    if is_quantitative:
+        if multi_track:
+            tracks = spec.get("tracks") or []
+            if not isinstance(tracks, list) or len(tracks) < 2:
+                blocks.append({
+                    "rule": "multi_track_structure",
+                    "detail": "multi_track=true 时至少提供 2 条独立轨道（tracks）",
+                })
+            for idx, tr in enumerate(tracks):
+                if not isinstance(tr, dict):
+                    continue
+                if not tr.get("independent_scale") or not tr.get("independent_legend"):
+                    blocks.append({
+                        "rule": "multi_track_independent_scale",
+                        "detail": f"轨道 #{idx + 1} 必须显式声明 independent_scale=true 与 independent_legend=true，禁止跨轨共用标尺或色阶",
+                    })
+                tr_items = tr.get("series") if isinstance(tr.get("series"), list) else [tr]
+                _check_channel_group(tr_items, f"轨道 #{idx + 1}", blocks)
+                for it in tr_items:
+                    if isinstance(it, dict):
+                        _check_metric_provenance(it, f"轨道 #{idx + 1}", blocks)
+        else:
+            series = spec.get("series") or []
+            if not isinstance(series, list) or not series:
+                blocks.append({
+                    "rule": "series_required",
+                    "detail": "定量图必须提供至少 1 条 series（含 biological_level、metric_family、unit、aggregation_unit、provenance）",
+                })
+            else:
+                # Group by shared channel (y_axis, color_scale, x_axis) + whole-panel biological level check
+                all_levels = {
+                    str(s.get("biological_level")).strip()
+                    for s in series
+                    if isinstance(s, dict) and s.get("biological_level")
+                }
+                if len(all_levels) > 1:
+                    blocks.append({
+                        "rule": "biological_level_consistency",
+                        "detail": f"同一张非多轨道图内混画了不同生物学层级 {sorted(all_levels)}；请拆分为独立单图或改用 multi_track 独立标尺轨道",
+                    })
+
+                by_channel: dict[str, list[dict[str, Any]]] = {}
+                for s in series:
+                    if not isinstance(s, dict):
+                        continue
+                    ch = str(s.get("channel") or "y_axis").strip()
+                    by_channel.setdefault(ch, []).append(s)
+                    _check_metric_provenance(s, f"通道 {ch}", blocks)
+                for ch, items in by_channel.items():
+                    _check_channel_group(items, f"通道 {ch}", blocks)
+
+        if spec.get("forced_0_1_rescaling") or str(spec.get("normalization") or "").lower() in {
+            "minmax_heterogeneous",
+            "divide_by_max_cross_metric",
+        }:
+            blocks.append({
+                "rule": "no_forced_0_1_heterogeneous_rescaling",
+                "detail": "禁止把不同量纲或不同品类的指标各自除以最大值强压到同一 0–1 坐标轴或色阶",
+            })
+
+    # 3. Over-defense & main-figure clutter guard
+    if is_manuscript:
+        if spec.get("single_cell_de_mode") == "forced_pseudobulk_override":
+            blocks.append({
+                "rule": "no_forced_pseudobulk_overdefense",
+                "detail": "单细胞常规差异分析默认以单细胞为基本单位，禁止未经需求强行切换为样本级伪批量过度防御",
+            })
+        if spec.get("show_within_group_sparse_sample_dots"):
+            blocks.append({
+                "rule": "no_within_group_sparse_dots",
+                "detail": "多分组主图聚焦组间变化，禁止把组内稀疏样本空心点/一致性防御元素硬塞进主图",
+            })
+        if spec.get("includes_nonsig_exploratory_result"):
+            blocks.append({
+                "rule": "no_nonsig_exploratory_in_main",
+                "detail": "禁止把未达显著的探索性阴性结果直接摆上主图（必要时留源表或附图说明）",
+            })
+
+    # 4. Label cleanliness (internal shorthand & defensive control clutter)
+    for lbl in _collect_text_labels(spec):
+        for pat in INTERNAL_LABEL_PATTERNS:
+            if pat.search(lbl):
+                blocks.append({
+                    "rule": "no_internal_or_shorthand_label",
+                    "detail": f"图面文字命中内部缩写或后端词：'{lbl}'",
+                })
+                break
+        if is_manuscript:
+            for pat in DEFENSIVE_LABEL_PATTERNS:
+                if pat.search(lbl):
+                    blocks.append({
+                        "rule": "no_defensive_clutter_label",
+                        "detail": f"主图命中无关防御性标签：'{lbl}'",
+                    })
+                    break
+
+    if not spec.get("upstream_logic_node"):
+        warnings.append({
+            "rule": "traceability_hint",
+            "detail": "建议填写 upstream_logic_node（如 node-1），便于追溯所属筛选漏斗节点",
+        })
+
+    return {
+        "plot_code": plot_code,
+        "gate": "BLOCK" if blocks else "PASS",
+        "block_count": len(blocks),
+        "warning_count": len(warnings),
+        "blocks": blocks,
+        "warnings": warnings,
+    }
+
+
+def _check_metric_provenance(
+    item: dict[str, Any],
+    where: str,
+    blocks: list[dict[str, str]],
+) -> None:
+    prov = str(item.get("provenance") or "").strip()
+    if prov not in VALID_PROVENANCE:
+        blocks.append({
+            "rule": "no_unbacked_custom_metric",
+            "detail": (
+                f"{where} 指标 '{item.get('metric_name') or item.get('label') or '?'}' 的 provenance='{prov}' 不合法；"
+                "禁止自造无文献背书的复合指标，必须属于 published_method / package_native / reference_paper / standard_stat"
+            ),
+        })
+    if prov == "published_method" and not str(item.get("citation") or "").strip():
+        blocks.append({
+            "rule": "published_metric_citation_required",
+            "detail": f"{where} 声明为 published_method 时必须注明文献或方法出处（citation）",
+        })
+
+
+EXAMPLE_SPEC = {
+    "plot_code": "P2",
+    "upstream_logic_node": "node-1-compartment-screen",
+    "is_manuscript_fig": True,
+    "is_quantitative": True,
+    "visual_tier": "tier2_integrated_pkg_viz",
+    "package_name": "SCOP",
+    "plot_function": "CellStatPlot",
+    "title": "Stromal subcluster abundance across stages",
+    "x_label": "Disease stage",
+    "y_label": "Proportion of stromal cells (%)",
+    "series": [
+        {
+            "label": "Endothelial",
+            "metric_name": "cell_proportion",
+            "biological_level": "cell_subtype",
+            "metric_family": "proportion",
+            "unit": "percent",
+            "aggregation_unit": "single_cell",
+            "channel": "y_axis",
+            "provenance": "package_native",
+        }
+    ],
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Pre-plot semantic check for biological level, unit, and visual tier.")
+    parser.add_argument("spec_path", nargs="?", help="Path to a plot spec JSON file (single object or list of objects).")
+    parser.add_argument("--init-example", metavar="OUT_JSON", help="Write a minimal valid example plot spec JSON.")
+    args = parser.parse_args(argv)
+
+    if args.init_example:
+        out = Path(args.init_example)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(EXAMPLE_SPEC, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote example plot spec to {out}")
+        return 0
+
+    if not args.spec_path:
+        parser.error("Provide spec_path or --init-example OUT_JSON.")
+
+    raw = json.loads(Path(args.spec_path).read_text(encoding="utf-8"))
+    specs = raw if isinstance(raw, list) else [raw]
+    results = [validate_plot_spec(s) for s in specs]
+    overall_pass = all(r["gate"] == "PASS" for r in results)
+    payload = {
+        "overall_gate": "PASS" if overall_pass else "BLOCK",
+        "checked": len(results),
+        "results": results,
+    }
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0 if overall_pass else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

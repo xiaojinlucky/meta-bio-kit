@@ -1,0 +1,396 @@
+{
+  "schema_version": "1.0",
+  "description": "16 historical failure regression cases distilled from real biomedical analysis sessions. Run via scripts/run_regression_checks.py after any skill or script modification.",
+  "cases": [
+    {
+      "id": "RC01",
+      "title": "单细胞差异分析强行按样本做伪批量（过度统计防御）",
+      "category": "overdefense",
+      "kind": "plot_spec",
+      "expected_gate": "BLOCK",
+      "expected_rule": "no_forced_pseudobulk_overdefense",
+      "spec": {
+        "plot_code": "P1",
+        "upstream_logic_node": "node-1",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier1_reference_panel",
+        "reference_code": "R1-A",
+        "single_cell_de_mode": "forced_pseudobulk_override",
+        "series": [
+          {
+            "label": "DEG log2FC",
+            "metric_name": "avg_log2FC",
+            "biological_level": "single_gene",
+            "metric_family": "fold_change",
+            "unit": "log2fc",
+            "aggregation_unit": "sample",
+            "channel": "y_axis",
+            "provenance": "package_native"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC02",
+      "title": "多分组主图塞入组内稀疏样本空心点（过度强调组内一致性）",
+      "category": "overdefense",
+      "kind": "plot_spec",
+      "expected_gate": "BLOCK",
+      "expected_rule": "no_within_group_sparse_dots",
+      "spec": {
+        "plot_code": "P2",
+        "upstream_logic_node": "node-1",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier1_reference_panel",
+        "reference_code": "R1-B",
+        "show_within_group_sparse_sample_dots": true,
+        "series": [
+          {
+            "label": "Endothelial fraction",
+            "metric_name": "cell_fraction",
+            "biological_level": "cell_subtype",
+            "metric_family": "proportion",
+            "unit": "percent",
+            "aggregation_unit": "single_cell",
+            "channel": "y_axis",
+            "provenance": "standard_stat"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC03",
+      "title": "跳过核心文献上游 Fig. A–C 只摘下游孤立 D/F",
+      "category": "longitudinal_chain",
+      "kind": "doc_guard",
+      "target_file": "SKILL.md",
+      "must_contain_all": ["Figure A", "跳过上游", "显式标注缺失原因"]
+    },
+    {
+      "id": "RC04",
+      "title": "一级大类区室与二级亚类混排在同一对比轴",
+      "category": "semantic_level",
+      "kind": "plot_spec",
+      "expected_gate": "BLOCK",
+      "expected_rule": "biological_level_consistency",
+      "spec": {
+        "plot_code": "P1",
+        "upstream_logic_node": "node-1",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier2_sfl_catalog",
+        "template_id": "plotagent-bar-0001",
+        "series": [
+          {
+            "label": "Immune",
+            "metric_name": "cell_proportion",
+            "biological_level": "compartment",
+            "metric_family": "proportion",
+            "unit": "percent",
+            "aggregation_unit": "single_cell",
+            "channel": "y_axis",
+            "provenance": "standard_stat"
+          },
+          {
+            "label": "Endothelial",
+            "metric_name": "cell_proportion",
+            "biological_level": "cell_subtype",
+            "metric_family": "proportion",
+            "unit": "percent",
+            "aggregation_unit": "single_cell",
+            "channel": "y_axis",
+            "provenance": "standard_stat"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC05",
+      "title": "细胞亚型、单基因、基因程序、TF活性与通讯强度强压同图 0-1 轴",
+      "category": "semantic_level",
+      "kind": "plot_spec",
+      "expected_gate": "BLOCK",
+      "expected_rule": "no_forced_0_1_heterogeneous_rescaling",
+      "spec": {
+        "plot_code": "P4",
+        "upstream_logic_node": "node-2",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier1_reference_panel",
+        "reference_code": "R2-C",
+        "forced_0_1_rescaling": true,
+        "series": [
+          {
+            "label": "Gene program",
+            "metric_name": "cnmf_usage",
+            "biological_level": "gene_program",
+            "metric_family": "activity_score",
+            "unit": "usage",
+            "aggregation_unit": "single_cell",
+            "channel": "y_axis",
+            "provenance": "package_native"
+          },
+          {
+            "label": "Ligand-receptor weight",
+            "metric_name": "comm_strength",
+            "biological_level": "cell_communication",
+            "metric_family": "communication_weight",
+            "unit": "weight",
+            "aggregation_unit": "cell_subtype",
+            "channel": "y_axis",
+            "provenance": "package_native"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC06",
+      "title": "表达量（logCP10K）与阳性率（%）共用同一热图色阶",
+      "category": "unit_scale",
+      "kind": "plot_spec",
+      "expected_gate": "BLOCK",
+      "expected_rule": "unit_and_scale_consistency",
+      "spec": {
+        "plot_code": "P5",
+        "upstream_logic_node": "node-2",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier2_sfl_catalog",
+        "template_id": "plotagent-hmp-bubble-0001",
+        "series": [
+          {
+            "label": "Mean expression",
+            "metric_name": "mean_expr",
+            "biological_level": "single_gene",
+            "metric_family": "expression",
+            "unit": "logcp10k",
+            "aggregation_unit": "single_cell",
+            "channel": "color_scale",
+            "provenance": "package_native"
+          },
+          {
+            "label": "Positive fraction",
+            "metric_name": "pct_positive",
+            "biological_level": "single_gene",
+            "metric_family": "percent_positive",
+            "unit": "percent",
+            "aggregation_unit": "single_cell",
+            "channel": "color_scale",
+            "provenance": "standard_stat"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC07",
+      "title": "自造无文献背书复合指标并写出内部缩写轴标",
+      "category": "custom_metric",
+      "kind": "plot_spec",
+      "expected_gate": "BLOCK",
+      "expected_rule": "no_unbacked_custom_metric",
+      "spec": {
+        "plot_code": "P3",
+        "upstream_logic_node": "node-2",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier2_sfl_catalog",
+        "template_id": "plotagent-bar-0002",
+        "y_label": "NI+CZM gain",
+        "series": [
+          {
+            "label": "Composite gain",
+            "metric_name": "custom_gain",
+            "biological_level": "cell_subtype",
+            "metric_family": "activity_score",
+            "unit": "arbitrary",
+            "aggregation_unit": "cell_subtype",
+            "channel": "y_axis",
+            "provenance": "custom_composite"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC08",
+      "title": "主图塞入无关防御性对照行或未显著探索阴性结果",
+      "category": "overdefense",
+      "kind": "plot_spec",
+      "expected_gate": "BLOCK",
+      "expected_rule": "no_defensive_clutter_label",
+      "spec": {
+        "plot_code": "P6",
+        "upstream_logic_node": "node-3",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier1_reference_panel",
+        "reference_code": "R1-F",
+        "includes_nonsig_exploratory_result": true,
+        "row_labels": ["Target receptor", "AP-1 stress control"],
+        "series": [
+          {
+            "label": "Receptor expression",
+            "metric_name": "mean_expr",
+            "biological_level": "single_gene",
+            "metric_family": "expression",
+            "unit": "logcp10k",
+            "aggregation_unit": "single_cell",
+            "channel": "color_scale",
+            "provenance": "package_native"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC09",
+      "title": "复刻文献原图失败时退化为无来源粗糙自定义画图",
+      "category": "visual_fallback",
+      "kind": "plot_spec",
+      "expected_gate": "BLOCK",
+      "expected_rule": "tiered_visual_provenance",
+      "spec": {
+        "plot_code": "P7",
+        "upstream_logic_node": "node-2",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "ad_hoc_custom",
+        "series": [
+          {
+            "label": "DEG count",
+            "metric_name": "deg_count",
+            "biological_level": "cell_subtype",
+            "metric_family": "count",
+            "unit": "genes",
+            "aggregation_unit": "single_cell",
+            "channel": "y_axis",
+            "provenance": "standard_stat"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC10",
+      "title": "Tier 2 使用主分析包配套可视化（如 SCOP / OmicVerse）与 SFL 同等放行",
+      "category": "visual_fallback",
+      "kind": "plot_spec",
+      "expected_gate": "PASS",
+      "spec": {
+        "plot_code": "P2",
+        "upstream_logic_node": "node-1",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier2_integrated_pkg_viz",
+        "package_name": "OmicVerse",
+        "plot_function": "ov.pl.embedding",
+        "title": "Stromal subclusters across disease stages",
+        "series": [
+          {
+            "label": "Subcluster proportion",
+            "metric_name": "cell_proportion",
+            "biological_level": "cell_subtype",
+            "metric_family": "proportion",
+            "unit": "percent",
+            "aggregation_unit": "single_cell",
+            "channel": "y_axis",
+            "provenance": "package_native"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC11",
+      "title": "跨层级多轨道复合图（每条轨道独立标尺与独立图例）合法放行",
+      "category": "semantic_level",
+      "kind": "plot_spec",
+      "expected_gate": "PASS",
+      "spec": {
+        "plot_code": "P8",
+        "upstream_logic_node": "node-3",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier2_sfl_catalog",
+        "template_id": "plotagent-hmp-matrix-0001",
+        "multi_track": true,
+        "tracks": [
+          {
+            "label": "Cell proportion",
+            "metric_name": "cell_proportion",
+            "biological_level": "cell_subtype",
+            "metric_family": "proportion",
+            "unit": "percent",
+            "aggregation_unit": "single_cell",
+            "provenance": "standard_stat",
+            "independent_scale": true,
+            "independent_legend": true
+          },
+          {
+            "label": "Marker expression",
+            "metric_name": "mean_expr",
+            "biological_level": "single_gene",
+            "metric_family": "expression",
+            "unit": "logcp10k",
+            "aggregation_unit": "single_cell",
+            "provenance": "package_native",
+            "independent_scale": true,
+            "independent_legend": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "RC12",
+      "title": "绘图脚本含 showtext 或画布底部方法注脚被 lint 拦截",
+      "category": "figure_lint",
+      "kind": "code_lint",
+      "expected_block": true,
+      "code_snippet": "library(showtext)\nshowtext_auto()\np <- p + labs(caption = 'Target pool: 158 up -> 21 -> 4; score >= 0.5')\n"
+    },
+    {
+      "id": "RC13",
+      "title": "禁止一口气跑一整天跳过逻辑节点人类拍板门禁",
+      "category": "hitl_checkpoint",
+      "kind": "doc_guard",
+      "target_file": "SKILL.md",
+      "must_contain_all": ["绝不一次性憋完", "1–3 张", "人类拍板门禁 1", "人类拍板门禁 2"]
+    },
+    {
+      "id": "RC14",
+      "title": "左栏单一连续流无双视图割裂且自动分配 P#/R# 编号",
+      "category": "workbench_stream",
+      "kind": "workbench_e2e"
+    },
+    {
+      "id": "RC15",
+      "title": "后端内部变量词不得泄露到公开工作台可见文案",
+      "category": "frontend_backend_sep",
+      "kind": "doc_guard",
+      "target_file": "references/03-plotagent-cell-rules.md",
+      "must_contain_all": ["前后端彻底分离", "raw_v2", "post_basic"]
+    },
+    {
+      "id": "RC16",
+      "title": "技能范围止步于离线 HTML 且保持宿主中立（不回塞 Word/加密打包）",
+      "category": "scope_boundary",
+      "kind": "doc_guard",
+      "target_file": "SKILL.md",
+      "must_contain_all": ["不用于全自动代写论文", "Word 稿件导出", "合作者加密打包"]
+    },
+    {
+      "id": "RC17",
+      "title": "严禁上游图事后剧透下游对象，同批差异对比主角方向必须统一",
+      "category": "narrative_coherence",
+      "kind": "doc_guard",
+      "target_file": "references/03-plotagent-cell-rules.md",
+      "must_contain_all": ["禁事后剧透", "方向统一", "不上下倒挂"]
+    },
+    {
+      "id": "RC18",
+      "title": "外部公共数据先核对生物学背景匹配，严禁无顶刊先例的物理错位统计拼接",
+      "category": "external_validity",
+      "kind": "doc_guard",
+      "target_file": "references/02-biocode-and-walkthrough.md",
+      "must_contain_all": ["物理/时间错位统计拼接", "生物学背景", "快照以备随时回退"]
+    }
+  ]
+}

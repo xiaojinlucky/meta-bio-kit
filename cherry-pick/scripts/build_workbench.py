@@ -1,0 +1,1261 @@
+#!/usr/bin/env python3
+"""cherry-pick v3.2 离线审阅工作台 HTML 构建器。
+
+底层外壳架构（v3.2 恢复 answer-me-with-html 原生底盘）：
+  - 默认（--shell auto）：自动发现本机已安装的 answer-me-with-html（am.mjs）+ Node.js，
+    调用其原生引擎生成纸张/图纸/卡片主题、明暗模式、卡片级评论、段落级标注与一键回复汇总，
+    再叠加轻量双栏连续流布局；若当前环境未安装 Node.js 或 am.mjs，自动降级为内置纯 Python 离线外壳。
+  - 左栏：本课题从头到尾连贯串联的单一分析主线流，通过显式 card_role（manuscript / process / wetlab / gap_bridge）
+    与克制的主题强调条、明确角色角标稳定区分「★ 论文终图」与「过程辅图」，并内置全终图误标护栏。
+  - 右栏：核心参考文献完整未裁剪原图 + 精确 Panel 锚点 + 教程依据，随左栏实时联动。
+
+用法：
+  1) 初始化最小增量配置模板：
+     python build_workbench.py --init ./my_workbench
+  2) 构建单文件离线 HTML（支持单节点增量快检与全套终版）：
+     python build_workbench.py --config ./my_workbench/workbench.json --out ./my_workbench/review.html
+  3) 同时生成小于 4.8 MiB 的压缩镜像（需安装 Pillow）：
+     python build_workbench.py --config ./my_workbench/workbench.json --out ./review.html --mirror ./review_mirror.html
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import html
+import io
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+ASSETS_DIR = SKILL_ROOT / "assets"
+
+PROJECT_SIDE_KEYS = {
+    "canonical_fn",
+    "code_snippet",
+    "source_method",
+    "preview",
+    "pdf",
+    "source_pdf",
+    "package",
+}
+
+BACKEND_LEAK_PATTERNS = [
+    (re.compile(r"[A-Za-z]:\\(?:Users|Desktop|hwdata|CodexData|anaconda3)\\", re.I), "Windows 绝对路径"),
+    (re.compile(r"/hwdata/home/|/Users/[^/\s]+/|/home/[^/\s]+/Project/"), "Unix 绝对路径"),
+    (re.compile(r"\b\w+\.(?:py|R|Rmd|rds|h5ad|tsv|csv|sh|slurm)\b"), "脚本或内部数据文件名"),
+    (re.compile(r"\b(?:canonical_fn|code_snippet|source_method)\b"), "内部配置字段名"),
+]
+
+BASE_THEME_CSS = """/* Standalone base theme tokens (zero external runtime dependency) */
+:root{
+  --ink:#24231f;--ink-2:#5c564b;--ink-3:#8b8579;
+  --paper:#fffdf8;--bg:#f5f2e9;--fill:#f0ece0;--line-2:#d4cebf;
+  --accent:#1d5fbf;--accent-bg:#e4ecf8;--warn:#b7791f;--warn-bg:#fff5e0;
+  --font-sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --am-scale:1;
+}
+html[data-mode="dark"]{
+  --ink:#eceae4;--ink-2:#b6b0a3;--ink-3:#7c7669;
+  --paper:#1d1f23;--bg:#141619;--fill:#262930;--line-2:#383c46;
+  --accent:#78aef9;--accent-bg:#1e2d44;--warn:#e5a94c;--warn-bg:#382c16;
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font-family:var(--font-sans)}
+.am-panel{border:1px solid var(--line-2);border-radius:10px;background:var(--paper);overflow:hidden}
+.am-panel-head{display:flex;align-items:center;border-bottom:1px solid var(--line-2);background:var(--paper)}
+.am-panel-head h2{margin:0;color:var(--ink)}
+.am-panel-body{padding:12px 16px 14px}
+.am-md p{margin:0 0 10px;color:var(--ink);font-size:calc(14px * var(--rv-s,1));line-height:1.65}
+.am-md p:last-child{margin-bottom:0}
+.am-md ul{margin:6px 0 10px;padding-left:20px;color:var(--ink);font-size:calc(14px * var(--rv-s,1));line-height:1.6}
+.am-figure{margin:10px 0;text-align:center}
+.am-figure img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:6px;border:1px solid var(--line-2);background:#fff;cursor:zoom-in}
+.am-figure figcaption{margin-top:6px;color:var(--ink-2);font-size:calc(12px * var(--rv-s,1));line-height:1.45;text-align:left}
+.am-toolbar button,.am-toolbar select,.am-btn{font:500 calc(13px * var(--rv-s,1))/1.3 var(--font-sans);color:var(--ink);background:var(--paper);border:1px solid var(--line-2);border-radius:6px;padding:4px 9px;cursor:pointer}
+.am-toolbar button:hover,.am-btn:hover{background:var(--fill)}
+.am-pick{position:relative;display:inline-flex;align-items:center;gap:6px;font-size:calc(13px * var(--rv-s,1));color:var(--ink-2)}
+.source-drawer,.review-zh-caption{margin-top:10px;border:1px solid var(--line-2);border-radius:8px;background:var(--bg);font-size:calc(12.5px * var(--rv-s,1))}
+.source-drawer>summary,.review-zh-caption>summary{cursor:pointer;padding:7px 12px;color:var(--ink-2);font-weight:600;user-select:none}
+.source-drawer-body,.review-zh-caption-text{padding:8px 12px 10px;border-top:1px solid var(--line-2);color:var(--ink);line-height:1.6;white-space:pre-wrap}
+"""
+
+STANDALONE_TOOLBAR_JS = """(() => {
+  const root = document.documentElement;
+  const modeSel = document.querySelector('select[data-am="mode"]');
+  const applyMode = v => {
+    const val = (v === 'dark' || v === 'light') ? v : (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+    root.setAttribute('data-mode', val);
+  };
+  if (modeSel) {
+    modeSel.addEventListener('change', () => { applyMode(modeSel.value); });
+    applyMode(modeSel.value);
+  }
+  let scale = 1.0;
+  const applyScale = next => {
+    scale = Math.max(0.8, Math.min(1.5, Math.round(next * 10) / 10));
+    root.style.setProperty('--am-scale', String(scale));
+    window.dispatchEvent(new Event('am-scale'));
+  };
+  const down = document.querySelector('[data-am="scale-down"]');
+  const up = document.querySelector('[data-am="scale-up"]');
+  if (down) down.addEventListener('click', () => applyScale(scale - 0.1));
+  if (up) up.addEventListener('click', () => applyScale(scale + 0.1));
+})();"""
+
+
+VALID_CARD_ROLES = {"manuscript", "process", "wetlab", "gap_bridge"}
+
+
+def sha256_b64(text: str) -> str:
+    return base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii")
+
+
+def discover_am_script(explicit: Path | None = None) -> Path | None:
+    """宿主中立地定位本机 answer-me-with-html 的 am.mjs 脚本。"""
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(explicit.expanduser())
+    env_path = os.environ.get("AM_MJS", "").strip()
+    if env_path:
+        candidates.append(Path(env_path).expanduser())
+    candidates.append(SKILL_ROOT.parent / "answer-me-with-html" / "scripts" / "am.mjs")
+    home = Path.home()
+    for pattern in (
+        ".*/skills/answer-me-with-html/scripts/am.mjs",
+        ".*/*/skills/answer-me-with-html/scripts/am.mjs",
+    ):
+        try:
+            candidates.extend(sorted(home.glob(pattern)))
+        except OSError:
+            pass
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return cand.resolve()
+        except OSError:
+            continue
+    return None
+
+
+def _strip_unused_toolbar_controls(toolbar_html: str) -> str:
+    """移除不适用于离线工作台的复制源稿/更新提醒/导出按钮，保留主题、明暗、字号、标注与回复。"""
+    cleaned = re.sub(
+        r'<button\b[^>]*\bdata-am="(?:update|copy|export)"[^>]*>.*?</button>',
+        "",
+        toolbar_html,
+        flags=re.S,
+    )
+    return cleaned
+
+
+def load_am_shell(title: str, subtitle: str, am_script: Path) -> dict[str, Any]:
+    """调用 answer-me-with-html（am.mjs）渲染最小种子，提取原生样式、工具栏与评论/标注/回复运行时。"""
+    node_bin = shutil.which("node")
+    if not node_bin:
+        raise RuntimeError("未找到 node 可执行文件，无法调用 answer-me-with-html 原生外壳")
+
+    safe_title = re.sub(r"[\r\n]+", " ", title or "科研主线审阅工作台").strip().replace('"', "'")
+    safe_sub = re.sub(r"[\r\n]+", " ", subtitle or "").strip().replace('"', "'")
+    seed_lines = [
+        "---",
+        "template: doc",
+        "theme: paper",
+        f'title: "{safe_title}"',
+    ]
+    if safe_sub:
+        seed_lines.append(f'subtitle: "{safe_sub}"')
+    seed_lines.extend([
+        "lang: zh",
+        "style: off",
+        "---",
+        "",
+        "## P1 种子占位",
+        "",
+        "占位段落。",
+        "",
+    ])
+    seed_md = "\n".join(seed_lines)
+
+    with tempfile.TemporaryDirectory(prefix="sci_wb_am_") as td:
+        td_path = Path(td)
+        md_path = td_path / "seed.md"
+        out_path = td_path / "seed.html"
+        md_path.write_text(seed_md, encoding="utf-8")
+        proc = subprocess.run(
+            [node_bin, str(am_script), "render", str(md_path), "--no-open", "-o", str(out_path)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+        if proc.returncode != 0 or not out_path.is_file():
+            raise RuntimeError(
+                f"answer-me-with-html 渲染外壳失败（rc={proc.returncode}）：{(proc.stderr or proc.stdout).strip()[:400]}"
+            )
+        rendered = out_path.read_text(encoding="utf-8")
+
+    styles = re.findall(r"<style[^>]*>(.*?)</style>", rendered, flags=re.S)
+    m_toolbar = re.search(r'<div\s+class="am-toolbar"[^>]*>.*?</div>', rendered, flags=re.S)
+    scripts: list[str] = []
+    for attrs, body in re.findall(r"<script([^>]*)>(.*?)</script>", rendered, flags=re.S):
+        if "application/json" in attrs.lower():
+            continue
+        if body.strip():
+            scripts.append(body)
+
+    if not styles or not m_toolbar or not scripts:
+        raise RuntimeError("未能从 answer-me-with-html 输出中完整提取样式、工具栏或运行时脚本")
+
+    return {
+        "styles": styles,
+        "toolbar_html": _strip_unused_toolbar_controls(m_toolbar.group(0)),
+        "scripts": scripts,
+    }
+
+
+def resolve_card_role(step: dict[str, Any]) -> tuple[str, bool, str]:
+    """统一解析卡片角色（card_role）、是否为论文终图（is_manuscript_fig）与卡片类型（kind）。"""
+    raw_role = str(step.get("card_role", "")).strip().lower()
+    kind = str(step.get("kind", "computational")).strip().lower() or "computational"
+    explicit_ms = step.get("is_manuscript_fig")
+    fig_id = str(step.get("figure_id", "")).strip()
+
+    if raw_role:
+        if raw_role not in VALID_CARD_ROLES:
+            raise ValueError(
+                f"步骤 {step.get('step_id')!r} 的 card_role={raw_role!r} 非法，仅允许：{', '.join(sorted(VALID_CARD_ROLES))}"
+            )
+        if raw_role == "manuscript":
+            return "manuscript", True, kind if kind != "wetlab" else "computational"
+        if raw_role == "process":
+            return "process", False, kind
+        if raw_role == "wetlab":
+            is_ms = True if explicit_ms is None else bool(explicit_ms)
+            return "wetlab", is_ms, "wetlab"
+        # gap_bridge
+        is_ms = False if explicit_ms is None else bool(explicit_ms)
+        return "gap_bridge", is_ms, "gap_bridge"
+
+    # 向后兼容未显式填写 card_role 的配置
+    if kind == "wetlab":
+        is_ms = True if explicit_ms is None else bool(explicit_ms)
+        return "wetlab", is_ms, "wetlab"
+    if kind == "gap_bridge":
+        is_ms = False if explicit_ms is None else bool(explicit_ms)
+        return "gap_bridge", is_ms, "gap_bridge"
+    is_ms = bool(fig_id) if explicit_ms is None else bool(explicit_ms)
+    return ("manuscript" if is_ms else "process"), is_ms, kind
+
+
+def probe_image_size(raw: bytes) -> tuple[int, int, str]:
+    """纯标准库探测 PNG/JPEG/WEBP 像素尺寸与 MIME，不依赖 Pillow。"""
+    if raw[:8] == b"\x89PNG\r\n\x1a\n" and len(raw) >= 24:
+        w, h = struct.unpack(">II", raw[16:24])
+        return w, h, "image/png"
+    if raw[:2] == b"\xff\xd8":
+        i = 2
+        n = len(raw)
+        while i + 9 < n:
+            if raw[i] != 0xFF:
+                i += 1
+                continue
+            marker = raw[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                h, w = struct.unpack(">HH", raw[i + 5 : i + 9])
+                return w, h, "image/jpeg"
+            if i + 4 > n:
+                break
+            seg_len = struct.unpack(">H", raw[i + 2 : i + 4])[0]
+            if seg_len < 2:
+                break
+            i += 2 + seg_len
+        return 1200, 800, "image/jpeg"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return 1200, 800, "image/webp"
+    raise ValueError("不支持的图片格式（请使用 PNG、JPEG 或 WEBP）")
+
+
+def encode_image_data_uri(path: Path, compress_max_w: int | None = None, quality: int = 72) -> tuple[str, int, int]:
+    if not path.is_file():
+        raise FileNotFoundError(f"找不到图片文件: {path}")
+    raw = path.read_bytes()
+    if compress_max_w is None:
+        w, h, mime = probe_image_size(raw)
+        return f"data:{mime};base64," + base64.b64encode(raw).decode("ascii"), w, h
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise RuntimeError("生成压缩镜像需要安装 Pillow（主版离线 HTML 不需要 Pillow）") from exc
+    with Image.open(io.BytesIO(raw)) as im:
+        w, h = im.size
+        if w > compress_max_w:
+            nh = max(1, round(h * compress_max_w / w))
+            im = im.resize((compress_max_w, nh), Image.Resampling.LANCZOS)
+        if im.mode in ("RGBA", "LA", "P"):
+            rgba = im.convert("RGBA")
+            bg = Image.new("RGB", rgba.size, (255, 255, 255))
+            bg.paste(rgba, mask=rgba.split()[3])
+            rgb = bg
+        else:
+            rgb = im.convert("RGB")
+        buf = io.BytesIO()
+        rgb.save(buf, format="JPEG", quality=quality, optimize=True)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii"), rgb.size[0], rgb.size[1]
+
+
+def render_inline_md(text: str) -> str:
+    """安全渲染简明加粗与换行，全部先做 HTML 转义。"""
+    escaped = html.escape(text.strip())
+    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
+    return escaped
+
+
+def render_paragraphs(text: str) -> str:
+    parts = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+    return "".join(f"<p>{render_inline_md(p)}</p>" for p in parts)
+
+
+def check_no_backend_leak(texts: list[tuple[str, str]], allow_leaks: bool = False) -> list[str]:
+    findings: list[str] = []
+    for loc, txt in texts:
+        if not txt:
+            continue
+        for rx, label in BACKEND_LEAK_PATTERNS:
+            m = rx.search(txt)
+            if m:
+                findings.append(f"[{loc}] 疑似泄露{label}: {m.group(0)!r}")
+    if findings and not allow_leaks:
+        raise ValueError("前端文案或配置检测到后端信息泄露：\n  - " + "\n  - ".join(findings))
+    return findings
+
+
+def validate_public_config(obj: Any) -> None:
+    if isinstance(obj, dict):
+        bad = PROJECT_SIDE_KEYS & obj.keys()
+        if bad:
+            raise ValueError(f"#review-config 含禁止写入前端的项目端字段: {', '.join(sorted(bad))}")
+        for v in obj.values():
+            validate_public_config(v)
+    elif isinstance(obj, list):
+        for item in obj:
+            validate_public_config(item)
+
+
+def _merge_matches(primary: list[dict[str, str]], secondary: list[dict[str, str]]) -> list[dict[str, str]]:
+    seen: set[tuple[str, str]] = set()
+    out: list[dict[str, str]] = []
+    for item in primary + secondary:
+        key = (item["ref_key"], item["target_panel"])
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+    return out
+
+
+def format_ref_panel_code(ref_code: str, target_panel: str) -> str:
+    """将文献编号（如 R1）与目标 Panel（如 Panel B / Fig. 2B）组合为简短代号（如 R1-B）。"""
+    tp = (target_panel or "").strip()
+    if not tp:
+        return ref_code
+    m = re.match(r"^(?:Panels?|Subpanels?)\s+([A-Za-z0-9]+(?:[\-–—][A-Za-z0-9]+)?)$", tp, re.I)
+    if m:
+        return f"{ref_code}-{m.group(1)}"
+    m = re.match(r"^(?:Fig(?:ure)?\.?\s*\d+)([A-Za-z](?:[\-–—](?:\d+)?[A-Za-z])?)$", tp, re.I)
+    if m:
+        return f"{ref_code}-{m.group(1)}"
+    if re.fullmatch(r"[A-Za-z](?:[\-–—][A-Za-z])?", tp):
+        return f"{ref_code}-{tp}"
+    return f"{ref_code} · {tp}"
+
+
+def _normalize_unified_nodes(
+    nodes_list: list[dict[str, Any]],
+    panels_list: list[dict[str, Any]],
+    groups_list: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """把原生 nodes 与历史 panels 平滑融合为单一连续逻辑流。"""
+    panel_by_id = {p["panel_id"]: p for p in panels_list}
+    consumed_panels: set[str] = set()
+    unified_nodes: list[dict[str, Any]] = []
+
+    for nd in nodes_list:
+        raw_steps = nd.get("steps") or []
+        if not raw_steps:
+            continue
+        merged_steps: list[dict[str, Any]] = []
+        for st in raw_steps:
+            step = dict(st)
+            lpid = step.get("linked_panel_id")
+            linked = panel_by_id.get(lpid) if lpid else None
+            alias_ids = list(step.get("alias_ids") or [])
+
+            if linked:
+                consumed_panels.add(linked["panel_id"])
+                if linked["panel_id"] not in alias_ids:
+                    alias_ids.append(linked["panel_id"])
+                step["is_manuscript_fig"] = True
+                if not step.get("figure_id"):
+                    step["figure_id"] = str(linked.get("figure_id", "")).strip()
+                if not step.get("kind") and linked.get("kind"):
+                    step["kind"] = linked["kind"]
+                if not step.get("status") and linked.get("status"):
+                    step["status"] = linked["status"]
+
+                # 若过程初版图与论文终图不同，以论文终图为主图、初版图折叠保留，确保因果视觉不丢失
+                p_img = linked.get("image")
+                s_img = step.get("image")
+                if p_img:
+                    if s_img and str(s_img) != str(p_img):
+                        step["draft_image"] = s_img
+                        step["draft_figure_note"] = str(step.get("figure_note", "")).strip()
+                    step["image"] = p_img
+                    if linked.get("figure_note"):
+                        step["figure_note"] = linked["figure_note"]
+
+                if linked.get("reading") and not step.get("reading"):
+                    step["reading"] = linked["reading"]
+                if linked.get("caution") and not step.get("caution"):
+                    step["caution"] = linked["caution"]
+                if linked.get("ppt_content") and not step.get("ppt_content"):
+                    step["ppt_content"] = linked["ppt_content"]
+                if linked.get("ppt_takeaway") and not step.get("ppt_takeaway"):
+                    step["ppt_takeaway"] = linked["ppt_takeaway"]
+                p_methods = str(linked.get("analysis_methods", "")).strip()
+                s_methods = str(step.get("analysis_methods") or step.get("method_note") or "").strip()
+                if p_methods and s_methods and p_methods != s_methods:
+                    step["method_note"] = s_methods + "\n\n" + p_methods
+                elif p_methods:
+                    step["method_note"] = p_methods
+
+                # 合并参考文献匹配（保留诚实空列表语义）
+                if "matches" in step and "matches" in linked:
+                    step["_raw_matches_secondary"] = linked.get("matches") or []
+                elif "matches" not in step and "matches" in linked:
+                    step["matches"] = linked.get("matches") or []
+
+            # 统一解析显式 card_role（manuscript / process / wetlab / gap_bridge）并兼容旧字段
+            role, is_ms, resolved_kind = resolve_card_role(step)
+            fig_id = str(step.get("figure_id", "")).strip()
+            step["card_role"] = role
+            step["is_manuscript_fig"] = is_ms
+            step["kind"] = resolved_kind
+            step["figure_id"] = fig_id
+            step["alias_ids"] = alias_ids
+            merged_steps.append(step)
+
+        unified_nodes.append({**nd, "steps": merged_steps})
+
+    # 将未被任何节点步骤吸收的独立 panels（含纯 panels 旧版配置）按 paper_groups 顺序接到连续流中
+    unlinked_panels = [p for p in panels_list if p["panel_id"] not in consumed_panels]
+    if unlinked_panels:
+        if not groups_list:
+            seen_g: list[str] = []
+            for p in unlinked_panels:
+                g = str(p.get("group", "fig1"))
+                if g not in seen_g:
+                    seen_g.append(g)
+            groups_list = [{"group_id": g, "label": g} for g in seen_g]
+
+        used_in_groups: set[str] = set()
+        for grp in groups_list:
+            gid = str(grp["group_id"])
+            g_items = [p for p in unlinked_panels if str(p.get("group", "fig1")) == gid]
+            if not g_items:
+                continue
+            g_steps: list[dict[str, Any]] = []
+            for p in g_items:
+                used_in_groups.add(p["panel_id"])
+                fid = str(p.get("figure_id", p["panel_id"])).strip()
+                kind = str(p.get("kind", "")).strip()
+                if not kind and str(p["panel_id"]).startswith("panel-W"):
+                    kind = "wetlab"
+                g_steps.append({
+                    "step_id": p["panel_id"],
+                    "step_no": str(p.get("nav_label") or fid),
+                    "title": p["title"],
+                    "tutorial_chapter": "",
+                    "tutorial_step_idx": -1,
+                    "is_manuscript_fig": True,
+                    "figure_id": fid,
+                    "status": str(p.get("status", "locked")),
+                    "kind": kind or "computational",
+                    "image": p.get("image"),
+                    "figure_note": p.get("figure_note", ""),
+                    "reading": p.get("reading", ""),
+                    "caution": p.get("caution", ""),
+                    "ppt_content": p.get("ppt_content", ""),
+                    "ppt_takeaway": p.get("ppt_takeaway", ""),
+                    "method_note": p.get("analysis_methods", ""),
+                    "matches": p.get("matches", []),
+                    "alias_ids": [],
+                })
+            unified_nodes.append({
+                "node_id": f"grp-{gid}",
+                "nav_label": str(grp.get("label", gid)),
+                "title": str(grp.get("label", gid)),
+                "status": "locked",
+                "steps": g_steps,
+            })
+
+        leftover = [p for p in unlinked_panels if p["panel_id"] not in used_in_groups]
+        if leftover:
+            extra_steps = []
+            for p in leftover:
+                fid = str(p.get("figure_id", p["panel_id"])).strip()
+                extra_steps.append({
+                    "step_id": p["panel_id"],
+                    "step_no": str(p.get("nav_label") or fid),
+                    "title": p["title"],
+                    "tutorial_chapter": "",
+                    "tutorial_step_idx": -1,
+                    "is_manuscript_fig": True,
+                    "figure_id": fid,
+                    "status": str(p.get("status", "locked")),
+                    "kind": str(p.get("kind", "computational")),
+                    "image": p.get("image"),
+                    "figure_note": p.get("figure_note", ""),
+                    "reading": p.get("reading", ""),
+                    "caution": p.get("caution", ""),
+                    "ppt_content": p.get("ppt_content", ""),
+                    "ppt_takeaway": p.get("ppt_takeaway", ""),
+                    "method_note": p.get("analysis_methods", ""),
+                    "matches": p.get("matches", []),
+                    "alias_ids": [],
+                })
+            unified_nodes.append({
+                "node_id": "grp-extra",
+                "nav_label": "补充正图",
+                "title": "补充正图",
+                "status": "locked",
+                "steps": extra_steps,
+            })
+
+    return unified_nodes
+
+
+def build_html(
+    cfg: dict[str, Any],
+    base_dir: Path,
+    compress_max_w: int | None = None,
+    quality: int = 72,
+    allow_leaks: bool = False,
+    shell: str = "auto",
+    am_script: Path | None = None,
+    allow_all_manuscript: bool = False,
+) -> tuple[str, dict[str, Any]]:
+    ui = cfg.get("ui") or {}
+    refs_list = cfg.get("references") or []
+    nodes_list = cfg.get("nodes") or []
+    panels_list = cfg.get("panels") or []
+    groups_list = cfg.get("paper_groups") or []
+
+    if not nodes_list and not panels_list:
+        raise ValueError("workbench.json 至少需要包含 1 个逻辑节点（nodes）或 1 个论文面板（panels）")
+
+    # 1) 索引核心参考文献完整原图 -> panel-R1..RN，并分配中文简短编号 参考1..参考m
+    ref_map: dict[str, dict[str, Any]] = {}
+    ref_public: dict[str, dict[str, str]] = {}
+    ref_pool_html: list[str] = []
+    leak_check_pool: list[tuple[str, str]] = []
+    used_ref_codes: set[str] = set()
+    auto_r_idx = 1
+
+    for idx, ref in enumerate(refs_list, 1):
+        rk = ref["key"]
+        rpid = f"panel-R{idx}"
+        explicit_rc = str(ref.get("code") or ref.get("ref_code") or "").strip()
+        if explicit_rc:
+            if explicit_rc in used_ref_codes:
+                raise ValueError(f"文献编号重复: {explicit_rc!r}")
+            rcode = explicit_rc
+        else:
+            while f"参考{auto_r_idx}" in used_ref_codes:
+                auto_r_idx += 1
+            rcode = f"参考{auto_r_idx}"
+            auto_r_idx += 1
+        used_ref_codes.add(rcode)
+
+        img_path = (base_dir / ref["image"]).resolve()
+        uri, w, h = encode_image_data_uri(img_path, compress_max_w, quality)
+        doi = str(ref.get("doi", "")).strip()
+        doi_link = ""
+        if doi:
+            if not re.fullmatch(r"10\.\d{4,9}/[A-Za-z0-9._;()/:-]+", doi):
+                raise ValueError(f"无效的文献 DOI: {doi!r}")
+            doi_link = f' <a href="https://doi.org/{html.escape(doi)}" target="_blank" rel="noopener noreferrer">查看原文</a>'
+        meta_line = f"{html.escape(str(ref.get('article_title', '')))} · {html.escape(str(ref.get('journal', '')))}, {html.escape(str(ref.get('year', '')))}{doi_link}"
+        cap_zh = str(ref.get("caption_zh", "")).strip()
+        leak_check_pool.append((f"reference:{rk}:caption_zh", cap_zh))
+        cap_drawer = (
+            f'<details class="review-zh-caption"><summary>中文图注</summary>'
+            f'<div class="review-zh-caption-text">{html.escape(cap_zh)}</div></details>'
+            if cap_zh
+            else ""
+        )
+        ref_pool_html.append(
+            f'<section class="am-panel" id="{rpid}" data-ref-code="{html.escape(rcode)}">'
+            f'<div class="am-panel-head">'
+            f'<span class="rv-code-badge rv-code-r" data-ref-code="{html.escape(rcode)}">{html.escape(rcode)}</span>'
+            f'<h2>{html.escape(ref["label"])}</h2></div>'
+            f'<div class="am-panel-body">'
+            f'<p class="review-reference-source">{meta_line}</p>'
+            f'<figure class="am-figure"><img src="{uri}" width="{w}" height="{h}" alt="{html.escape(rcode + " · " + ref["label"])}"></figure>'
+            f'{cap_drawer}</div></section>'
+        )
+        ref_map[rk] = {**ref, "panel_id": rpid, "code": rcode}
+        ref_public[rk] = {"panel_id": rpid, "code": rcode, "label": ref["label"]}
+
+    def sanitize_matches(matches: list[dict[str, Any]] | None, owner: str) -> list[dict[str, str]]:
+        out = []
+        for m in matches or []:
+            rk = m.get("ref_key", "")
+            if rk not in ref_map:
+                raise ValueError(f"{owner} 引用了未定义的 ref_key: {rk!r}")
+            rcode = ref_map[rk]["code"]
+            tp = str(m.get("target_panel", "")).strip()
+            out.append({
+                "ref_key": rk,
+                "ref_code": rcode,
+                "target_panel": tp,
+                "ref_panel_code": format_ref_panel_code(rcode, tp),
+                "focus": str(m.get("focus", "")).strip(),
+                "reason": str(m.get("reason", "")).strip(),
+            })
+        return out
+
+    # 2) 构建单一连续流（合并 nodes + panels）
+    unified_nodes = _normalize_unified_nodes(nodes_list, panels_list, groups_list)
+
+    nav_groups: list[str] = ['<span class="review-nav-label">主线</span>']
+    stream_cards: list[str] = []
+    public_modules: list[dict[str, Any]] = []
+    ms_jump_items: list[dict[str, str]] = []
+    used_plot_codes: set[str] = set()
+    auto_p_idx = 1
+    step_count = 0
+
+    for nd in unified_nodes:
+        mid = nd["node_id"]
+        nd_steps = nd.get("steps") or []
+        if not nd_steps:
+            continue
+        nd_status = str(nd.get("status", "draft")).lower()
+        nd_status_pill = (
+            '<span class="rv-status-pill rv-status-locked">已确认</span>'
+            if nd_status == "locked"
+            else '<span class="rv-status-pill rv-status-draft">待确认</span>'
+        )
+        btns = [
+            f'<button type="button" data-wt-module="{html.escape(mid)}" data-wt-target="{html.escape(nd_steps[0]["step_id"])}">{html.escape(nd["nav_label"])}</button>'
+        ]
+        nd_has_ms = any(resolve_card_role(st)[1] for st in nd_steps)
+        stream_cards.append(
+            f'<div class="wt-module-banner" data-has-ms="{"true" if nd_has_ms else "false"}">'
+            f'<h3>{html.escape(nd["title"])}{nd_status_pill}</h3></div>'
+        )
+        pub_steps: list[dict[str, Any]] = []
+
+        for st in nd_steps:
+            step_count += 1
+            sid = st["step_id"]
+            sno = str(st.get("step_no") or f"图{step_count}")
+            st_title = str(st.get("title", "")).strip()
+            if len(st_title) > 20:
+                print(
+                    f"WARN: {sid} 标题长度为 {len(st_title)} 字，建议压缩至 15 字内直说核心结论（避免塞入软件名或内部筛选前缀）",
+                    file=sys.stderr,
+                )
+            explicit_pc = str(st.get("code") or st.get("plot_code") or "").strip()
+            if explicit_pc:
+                if explicit_pc in used_plot_codes:
+                    raise ValueError(f"左栏图卡编号重复: {explicit_pc!r}")
+                pcode = explicit_pc
+            else:
+                while f"图{auto_p_idx}" in used_plot_codes:
+                    auto_p_idx += 1
+                pcode = f"图{auto_p_idx}"
+                auto_p_idx += 1
+            used_plot_codes.add(pcode)
+
+            role, is_ms, kind = resolve_card_role(st)
+            fig_id = str(st.get("figure_id", "")).strip()
+            st_status = str(st.get("status", nd_status)).lower()
+
+            ms_attr = ' data-manuscript-fig="true"' if is_ms else ""
+            btns.append(
+                f'<button type="button" data-wt-target="{html.escape(sid)}" data-plot-code="{html.escape(pcode)}" data-card-role="{html.escape(role)}"{ms_attr}>{html.escape(pcode)}</button>'
+            )
+
+            primary_m = sanitize_matches(st.get("matches"), f"step:{sid}")
+            secondary_m = sanitize_matches(st.get("_raw_matches_secondary"), f"step:{sid}:linked")
+            final_matches = _merge_matches(primary_m, secondary_m) if secondary_m else primary_m
+
+            # 组装极简 PPT 汇报一句话（图片内容 + 图片意义，用于直接贴在 PPT panel 上下）
+            ppt_content = str(st.get("ppt_content") or st.get("panel_content") or "").strip()
+            ppt_takeaway = str(st.get("ppt_takeaway") or st.get("panel_meaning") or st.get("ppt_meaning") or "").strip()
+            ppt_lines: list[str] = []
+            for p_lbl, p_key, p_val in [
+                ("图片内容", "ppt_content", ppt_content),
+                ("图片意义", "ppt_takeaway", ppt_takeaway),
+            ]:
+                if p_val:
+                    leak_check_pool.append((f"step:{sid}:{p_key}", p_val))
+                    compact_val = re.sub(r"\s+", " ", p_val).strip()
+                    if len(compact_val) > 60:
+                        print(
+                            f"WARN: {pcode} ({sid}) 的 {p_lbl} 长度 {len(compact_val)} 字，建议压缩至 15–35 字的一句话以便 PPT 汇报直接引用",
+                            file=sys.stderr,
+                        )
+                    ppt_lines.append(
+                        f'<p class="rv-ppt-line" data-ppt-field="{p_key}">'
+                        f'<span class="rv-ppt-tag">{p_lbl}</span>'
+                        f'<span class="rv-ppt-text">{render_inline_md(compact_val)}</span></p>'
+                    )
+            ppt_brief_html = (
+                f'<div class="rv-ppt-brief" aria-label="PPT 汇报一句话速览">{"".join(ppt_lines)}</div>'
+                if ppt_lines
+                else ""
+            )
+
+            # 组装卡片主体内容（组会汇报三段 + 主图 + 解读/局限 + 可选初版图 + 方法折叠区）
+            body_parts: list[str] = []
+            for lbl, key in [("分析目的", "what_to_check"), ("核心发现", "observation"), ("引出下文", "next_link")]:
+                val = str(st.get(key, "")).strip()
+                if val:
+                    leak_check_pool.append((f"step:{sid}:{key}", val))
+                    body_parts.append(f'<p class="wt-field"><strong>{lbl}：</strong>{render_inline_md(val)}</p>')
+
+            if st.get("image"):
+                uri, w, h = encode_image_data_uri((base_dir / st["image"]).resolve(), compress_max_w, quality)
+                fnote = str(st.get("figure_note", "")).strip()
+                leak_check_pool.append((f"step:{sid}:figure_note", fnote))
+                cap_html = f"<figcaption>{html.escape(fnote)}</figcaption>" if fnote else ""
+                alt_txt = f"{pcode} · {fig_id} · {st['title']}" if fig_id else f"{pcode} · {st['title']}"
+                body_parts.append(
+                    f'<figure class="am-figure"><img src="{uri}" width="{w}" height="{h}" alt="{html.escape(alt_txt)}">{cap_html}</figure>'
+                )
+
+            reading = str(st.get("reading", "")).strip()
+            caution = str(st.get("caution", "")).strip()
+            if reading:
+                leak_check_pool.append((f"step:{sid}:reading", reading))
+                body_parts.append(render_paragraphs(reading))
+            if caution:
+                leak_check_pool.append((f"step:{sid}:caution", caution))
+                body_parts.append(f"<p><strong>结果局限：</strong>{render_inline_md(caution)}</p>")
+
+            draft_code = ""
+            if st.get("draft_image"):
+                draft_code = f"{pcode}初版"
+                d_uri, d_w, d_h = encode_image_data_uri((base_dir / st["draft_image"]).resolve(), compress_max_w, quality)
+                d_note = str(st.get("draft_figure_note", "")).strip()
+                leak_check_pool.append((f"step:{sid}:draft_figure_note", d_note))
+                d_cap = f"<figcaption>{html.escape(d_note)}</figcaption>" if d_note else ""
+                body_parts.append(
+                    f'<details class="source-drawer"><summary>'
+                    f'<span class="rv-code-badge rv-code-p-pre" data-plot-code="{html.escape(draft_code)}">{html.escape(draft_code)}</span>'
+                    f'初版图对照</summary>'
+                    f'<div class="source-drawer-body"><figure class="am-figure">'
+                    f'<img src="{d_uri}" width="{d_w}" height="{d_h}" alt="{html.escape(draft_code + " · 初版图")}">{d_cap}'
+                    f'</figure></div></details>'
+                )
+
+            mnote = str(st.get("method_note") or st.get("analysis_methods") or "").strip()
+            leak_check_pool.append((f"step:{sid}:method_note", mnote))
+            if mnote:
+                body_parts.append(
+                    f'<details class="source-drawer"><summary>方法与口径</summary>'
+                    f'<div class="source-drawer-body">{html.escape(mnote)}</div></details>'
+                )
+
+            # 正图与过程图：统一显式角色标记（card_role）+ 左栏图号徽章 + 对应参考图徽章
+            card_classes = ["am-panel", "wt-step-card"]
+            card_attrs = [
+                f'id="{html.escape(sid)}"',
+                f'data-plot-code="{html.escape(pcode)}"',
+                f'data-card-role="{html.escape(role)}"',
+            ]
+            role_badge_html = ""
+            if is_ms:
+                card_classes.append("is-manuscript-fig")
+                card_attrs.append('data-manuscript-fig="true"')
+                if fig_id:
+                    card_attrs.append(f'data-figure-id="{html.escape(fig_id)}"')
+                badge_cls = "rv-ms-badge rv-ms-badge-wetlab" if kind == "wetlab" else "rv-ms-badge"
+                badge_prefix = "待补实验" if kind == "wetlab" else "正图"
+                badge_text = f"{badge_prefix} · {fig_id}" if fig_id else badge_prefix
+                role_badge_html = f'<span class="{badge_cls}" aria-label="{html.escape(badge_text)}">{html.escape(badge_text)}</span>'
+                ms_jump_items.append({
+                    "step_id": sid,
+                    "plot_code": pcode,
+                    "figure_id": fig_id or pcode,
+                    "title": st["title"],
+                })
+            elif role == "gap_bridge":
+                role_badge_html = '<span class="rv-role-badge rv-role-bridge" aria-label="替代证据">替代证据</span>'
+            else:
+                role_badge_html = '<span class="rv-role-badge rv-role-process" aria-label="过程图">过程图</span>'
+            if kind in ("wetlab", "gap_bridge"):
+                card_attrs.append(f'data-card-kind="{html.escape(kind)}"')
+
+            xref_html = ""
+            if final_matches:
+                rcodes = [m["ref_panel_code"] for m in final_matches]
+                xref_html = f'<span class="rv-xref-badge" data-ref-codes="{html.escape(",".join(rcodes))}">对应 {html.escape(" · ".join(rcodes))}</span>'
+
+            chapter_txt = str(st.get("tutorial_chapter", "")).strip()
+            chapter_html = f'<span class="wt-chapter-badge">{html.escape(chapter_txt)}</span>' if chapter_txt else ""
+            card_status_html = (
+                '<span class="rv-status-pill rv-status-draft">待确认</span>'
+                if st_status == "draft" and nd_status != "draft"
+                else ""
+            )
+
+            stream_cards.append(
+                f'<section class="{" ".join(card_classes)}" {" ".join(card_attrs)}>'
+                f'<div class="am-panel-head">'
+                f'<span class="rv-code-badge rv-code-p" data-plot-code="{html.escape(pcode)}">{html.escape(pcode)}</span>'
+                f'{chapter_html}'
+                f'{role_badge_html}'
+                f'{xref_html}'
+                f'{card_status_html}'
+                f'<h2>{html.escape(st["title"])}</h2>'
+                f'</div>'
+                f'<div class="am-panel-body">{ppt_brief_html}<div class="am-md">{"".join(body_parts)}</div></div>'
+                f'</section>'
+            )
+
+            pub_step: dict[str, Any] = {
+                "step_id": sid,
+                "code": pcode,
+                "step_no": sno,
+                "title": st["title"],
+                "tutorial_chapter": chapter_txt,
+                "tutorial_step_idx": int(st.get("tutorial_step_idx", -1)),
+                "card_role": role,
+                "is_manuscript_fig": is_ms,
+                "figure_id": fig_id,
+                "ppt_content": ppt_content,
+                "ppt_takeaway": ppt_takeaway,
+                "alias_ids": list(st.get("alias_ids") or []),
+                "matches": final_matches,
+            }
+            if draft_code:
+                pub_step["draft_code"] = draft_code
+            pub_steps.append(pub_step)
+
+        nav_groups.append(f'<div class="review-nav-group">{"".join(btns)}</div>')
+        t_links = []
+        for tl in nd.get("tutorial_links") or []:
+            url = str(tl.get("url", "")).strip()
+            if url and not url.startswith(("https://", "http://")):
+                raise ValueError(f"非法的教程链接: {url!r}")
+            t_links.append({
+                "title": str(tl.get("title", "")).strip(),
+                "section": str(tl.get("section", "")).strip(),
+                "url": url,
+            })
+        public_modules.append({
+            "module_id": mid,
+            "nav_label": nd["nav_label"],
+            "title": nd["title"],
+            "why_this_tool": str(nd.get("why_this_tool", "")).strip(),
+            "tutorial_links": t_links,
+            "tutorial_roadmap": [str(x) for x in (nd.get("tutorial_roadmap") or [])],
+            "community_tip": str(nd.get("community_tip", "")).strip(),
+            "workflow_chain": str(nd.get("workflow_chain", "")).strip(),
+            "steps": pub_steps,
+        })
+
+    # 2b) 防全部误标论文终图硬拦截（防止把过程辅图全部标成终图）
+    process_count = step_count - len(ms_jump_items)
+    if step_count >= 4 and len(ms_jump_items) == step_count and not allow_all_manuscript:
+        raise ValueError(
+            f"检测到全部 {step_count} 张图卡均被标记为论文终图（过程辅图为 0），疑似漏分论文终图与筛选过程辅图。"
+            "请为每步显式设置 card_role（\"manuscript\" 或 \"process\"）；"
+            "若本次确属纯终图合集，请显式传入 --allow-all-manuscript。"
+        )
+
+    # 总览横幅（置顶于连续流开头）
+    ov = ui.get("overview") or {}
+    ov_html = ""
+    if ov.get("summary"):
+        leak_check_pool.append(("ui:overview:summary", str(ov.get("summary", ""))))
+        ov_items_raw = ov.get("items") or []
+        for i, x in enumerate(ov_items_raw):
+            leak_check_pool.append((f"ui:overview:item_{i}", str(x)))
+        ov_items = "".join(f"<li>{html.escape(str(x))}</li>" for x in ov_items_raw)
+        ref_range = f"参考1–参考{len(ref_public)}" if len(ref_public) > 1 else ("参考1" if len(ref_public) == 1 else "无文献图")
+        plot_range = f"图1–图{step_count}" if step_count > 1 else "图1"
+        legend_html = (
+            f'<div class="wt-overview-legend">'
+            f'<span><span class="rv-code-badge rv-code-p">{plot_range}</span> 全部图卡（{step_count}）</span>'
+            f'<span><span class="rv-ms-badge">正图 × {len(ms_jump_items)}</span></span>'
+            f'<span><span class="rv-role-badge rv-role-process">过程图 × {process_count}</span></span>'
+            f'<span><span class="rv-code-badge rv-code-r">{ref_range}</span> 文献原图</span>'
+            f'</div>'
+        )
+        ov_html = (
+            f'<div class="wt-overview-banner"><strong>{html.escape(str(ov.get("summary", "")))}</strong>'
+            + (f'<ul style="margin:6px 0 0;padding-left:18px">{ov_items}</ul>' if ov_items else "")
+            + legend_html
+            + "</div>"
+        )
+
+    final_msg = str(ui.get("final_message", "")).strip()
+    final_html = f'<p class="review-empty" style="padding:12px 0">{html.escape(final_msg)}</p>' if final_msg else ""
+
+    nav_stream_html = f'<div id="review-nav-stream" class="review-nav-pane">{"".join(nav_groups)}</div>'
+    left_stream_html = f'<div id="review-left-stream">{ov_html}{"".join(stream_cards)}{final_html}</div>'
+
+    # 3) 后端词泄露门禁
+    check_no_backend_leak(leak_check_pool, allow_leaks=allow_leaks)
+
+    # 4) 组装脱敏 #review-config
+    public_cfg: dict[str, Any] = {
+        "version": "3.2.3",
+        "mode": "unified",
+        "stream": {
+            "modules": public_modules,
+        },
+        "references": ref_public,
+        "ui": {
+            "follow_label": str(ui.get("follow_label", "当前图卡")),
+            "no_match": str(ui.get("no_match", "无对应文献图（本课题新增）")),
+        },
+    }
+    validate_public_config(public_cfg)
+    public_cfg_json = json.dumps(public_cfg, ensure_ascii=False).replace("</", "<\\/")
+
+    # 5) 读取内置 CSS/JS 并按需加载 answer-me-with-html 原生外壳（自动降级到 standalone）
+    columns_css = (ASSETS_DIR / "columns.css").read_text(encoding="utf-8")
+    columns_js = (ASSETS_DIR / "columns.js").read_text(encoding="utf-8")
+    if "</style" in columns_css.lower() or "</script" in columns_js.lower():
+        raise ValueError("技能 assets 内含非法闭合标签")
+
+    page_title = str(ui.get("title", "课题审阅页"))
+    subtitle = str(ui.get("subtitle", "")).strip()
+    subtitle_html = f'<p class="review-subtitle">{html.escape(subtitle)}</p>' if subtitle else ""
+
+    shell_choice = (shell or "auto").strip().lower()
+    if shell_choice not in ("auto", "am", "standalone"):
+        raise ValueError(f"不支持的外壳模式: {shell_choice!r}（仅支持 auto / am / standalone）")
+
+    active_shell = "standalone"
+    base_styles: list[str] = [BASE_THEME_CSS]
+    runtime_scripts: list[str] = [STANDALONE_TOOLBAR_JS]
+    toolbar_html = (
+        '<div class="am-toolbar">'
+        '<label class="am-pick"><span>明暗</span>'
+        '<select data-am="mode" aria-label="明暗模式">'
+        '<option value="auto">跟随系统</option>'
+        '<option value="light" selected>亮</option>'
+        '<option value="dark">暗</option>'
+        '</select></label>'
+        '<button type="button" data-am="scale-down" aria-label="缩小字号">A−</button>'
+        '<button type="button" data-am="scale-up" aria-label="放大字号">A+</button>'
+        '</div>'
+    )
+
+    if shell_choice in ("auto", "am"):
+        found_am = discover_am_script(am_script)
+        if found_am and shutil.which("node"):
+            try:
+                am_data = load_am_shell(page_title, subtitle, found_am)
+                base_styles = am_data["styles"]
+                toolbar_html = am_data["toolbar_html"]
+                runtime_scripts = am_data["scripts"]
+                active_shell = "am"
+            except Exception as exc:
+                if shell_choice == "am":
+                    raise
+                print(f"WARN: answer-me-with-html 外壳加载失败，已自动降级为内置纯 Python 外壳：{exc}", file=sys.stderr)
+        elif shell_choice == "am":
+            raise RuntimeError(
+                "已指定 --shell am，但未找到 Node.js 或 answer-me-with-html/scripts/am.mjs（可用 --am-script 或环境变量 AM_MJS 指定）"
+            )
+
+    all_scripts = runtime_scripts + [columns_js]
+    csp_hashes = [f"'sha256-{sha256_b64(sc)}'" for sc in all_scripts]
+    csp_content = (
+        "default-src 'none'; "
+        f"script-src {' '.join(csp_hashes)}; "
+        "style-src 'unsafe-inline'; "
+        "img-src data:; font-src data:; media-src data:; "
+        "connect-src 'self'; form-action 'none'; base-uri 'none'"
+    )
+
+    # 顶栏轻量「正图目录 + 只看正图/查看全部」辅助工具（不拆视图）
+    ms_tools_html = ""
+    if ms_jump_items:
+        jump_btns = "".join(
+            f'<button type="button" class="review-ms-jump-item" data-stream-target="{html.escape(it["step_id"])}">'
+            f'<span class="rv-code-badge rv-code-p">{html.escape(it["plot_code"])}</span>'
+            f'<span class="review-ms-jump-fig">{html.escape(it["figure_id"])}</span>'
+            f'<span class="review-ms-jump-title">{html.escape(it["title"])}</span></button>'
+            for it in ms_jump_items
+        )
+        ms_tools_html = (
+            '<div id="review-ms-tools" class="review-ms-tools" role="group" aria-label="正图快速定位与筛选">'
+            '<details class="review-ms-jump">'
+            f'<summary class="review-ms-jump-btn">正图目录（{len(ms_jump_items)}）</summary>'
+            f'<div class="review-ms-jump-pop">{jump_btns}</div>'
+            '</details>'
+            '<button type="button" class="review-ms-focus-btn" data-ms-focus="toggle" aria-pressed="false">只看正图</button>'
+            '</div>'
+        )
+
+    styles_html = "\n".join(f"<style>{st_css}</style>" for st_css in base_styles + [columns_css])
+    scripts_html = "\n".join(f"<script>{sc}</script>" for sc in all_scripts)
+
+    full_html = f"""<!DOCTYPE html>
+<html lang="zh-CN" data-theme="paper" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{csp_content}">
+<title>{html.escape(page_title)}</title>
+{styles_html}
+</head>
+<body>
+<div id="review-app" data-view="unified" data-ms-focus="off" data-shell="{active_shell}">
+  <header class="review-masthead">
+    <div class="review-title-block">
+      <h1 class="review-title">{html.escape(page_title)}</h1>
+      {subtitle_html}
+    </div>
+    {ms_tools_html}
+    {toolbar_html}
+  </header>
+  <nav class="review-nav" aria-label="主线节点导航">
+    {nav_stream_html}
+  </nav>
+  <main class="review-columns">
+    <section class="review-column">
+      <h2 class="review-column-title">{html.escape(str(ui.get("left_title", "课题分析")))}</h2>
+      <div id="review-left" class="review-scroll review-left">
+        {left_stream_html}
+      </div>
+    </section>
+    <section class="review-column">
+      <h2 class="review-column-title">{html.escape(str(ui.get("right_title", "文献与教程")))}</h2>
+      <div class="review-right">
+        <div class="review-reference-controls">
+          <p id="review-follow" class="review-follow">{html.escape(str(ui.get("follow_label", "当前图卡")))}</p>
+          <div id="review-tutorial-card" class="wt-tutorial-card" data-mode="full" hidden>
+            <div class="wt-tutorial-card-head">
+              <span class="wt-tutorial-card-kicker">参考教程</span>
+              <span class="wt-tutorial-card-chapter"></span>
+              <span class="wt-tutorial-card-toolkit" hidden></span>
+              <button type="button" class="wt-tutorial-jump-btn" hidden>回到对应步骤</button>
+            </div>
+            <div class="wt-tutorial-card-title"></div>
+            <div class="wt-tutorial-card-why"></div>
+            <div class="wt-tutorial-card-roadmap"></div>
+            <div class="wt-tutorial-card-links"></div>
+            <div class="wt-tutorial-card-chain"></div>
+            <div class="wt-tutorial-card-tip"></div>
+          </div>
+          <div id="review-ref-divider" class="review-ref-divider"><span>对应文献原图</span></div>
+          <div id="review-reference-tabs" class="review-reference-tabs"></div>
+          <p id="review-reference-focus" class="review-reference-focus"></p>
+        </div>
+        <div id="review-reference-scroll" class="review-scroll review-reference-scroll">
+          <div id="review-empty" class="review-empty" hidden>{html.escape(str(ui.get("no_match", "无对应文献图（本课题新增）")))}</div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div id="review-pool" hidden>{"".join(ref_pool_html)}</div>
+  <dialog id="review-zoom" class="review-zoom">
+    <header><span class="review-zoom-title"></span><button type="button">{html.escape(str(ui.get("close_label", "关闭")))}</button></header>
+    <div class="review-zoom-body"><img alt=""></div>
+  </dialog>
+</div>
+<script id="review-config" type="application/json">{public_cfg_json}</script>
+{scripts_html}
+</body>
+</html>
+"""
+    stats = {
+        "shell": active_shell,
+        "nodes": len(public_modules),
+        "steps": step_count,
+        "manuscript_figs": len(ms_jump_items),
+        "process_figs": process_count,
+        "references": len(ref_public),
+        "bytes": len(full_html.encode("utf-8")),
+    }
+    return full_html, stats
+
+
+def scaffold_init(target_dir: Path) -> None:
+    target_dir.mkdir(parents=True, exist_ok=True)
+    (target_dir / "previews").mkdir(exist_ok=True)
+    (target_dir / "references").mkdir(exist_ok=True)
+    cfg_path = target_dir / "workbench.json"
+    if cfg_path.exists():
+        raise FileExistsError(f"配置文件已存在，拒绝覆盖: {cfg_path}")
+    sample = {
+        "ui": {
+            "title": "课题审阅页（示例）",
+            "subtitle": "按主线串联过程图与正图，右侧同步对照文献原图",
+            "left_title": "课题分析",
+            "right_title": "文献与教程",
+            "follow_label": "当前图卡",
+            "no_match": "无对应文献图（本课题新增）",
+            "close_label": "关闭",
+            "overview": {
+                "summary": "当前节点进度总览",
+                "items": ["节点 1（待确认）：替换真实图片后，按 card_role 区分正图（manuscript）与过程图（process）"]
+            },
+            "final_message": "以上为当前全部内容。"
+        },
+        "references": [],
+        "nodes": [
+            {
+                "node_id": "M1",
+                "nav_label": "节点 1 · 全景筛选",
+                "title": "节点 1：从全大类细胞锁定目标亚群",
+                "status": "draft",
+                "why_this_tool": "采用与核心骨架文献一致的常规分析包完成全大类客观排序",
+                "tutorial_roadmap": ["全大类质量与分布核查", "全大类统一口径排序（入正图）"],
+                "tutorial_links": [],
+                "workflow_chain": "全大类对象 → 统一层级指标计算 → 目标亚群锁定",
+                "community_tip": "可对照分析包官方入门教程核查默认参数",
+                "steps": [
+                    {
+                        "step_id": "panel-P1",
+                        "code": "图1",
+                        "step_no": "步骤 1.1",
+                        "title": "全大类细胞组成与覆盖度核查",
+                        "tutorial_chapter": "教程第 1 节",
+                        "tutorial_step_idx": 0,
+                        "card_role": "process",
+                        "is_manuscript_fig": False,
+                        "ppt_content": "各病理阶段全部一级细胞大类的样本覆盖与占比分布",
+                        "ppt_takeaway": "确认全大类谱系覆盖完整，后续排序不存在样本漏检偏倚",
+                        "what_to_check": "核对同一分类层级下各主群细胞覆盖度，确认无跳过对照群",
+                        "observation": "全部主要细胞谱系均有稳定覆盖，可进入下一步统一度量",
+                        "next_link": "进入图2 输出全大类无偏排序图",
+                        "method_note": "在此写面向读者的样本量、统计单位与分母口径",
+                        "matches": []
+                    },
+                    {
+                        "step_id": "panel-P2",
+                        "code": "图2",
+                        "step_no": "步骤 1.2",
+                        "title": "全大类同层级客观排序锁定目标亚群",
+                        "tutorial_chapter": "教程第 2 节",
+                        "tutorial_step_idx": 1,
+                        "card_role": "manuscript",
+                        "is_manuscript_fig": True,
+                        "figure_id": "Fig. 1A",
+                        "ppt_content": "全大类细胞在统一量纲下随疾病进展的变化幅度排序",
+                        "ppt_takeaway": "无偏锁定目标主群为变化最显著的核心研究对象",
+                        "what_to_check": "在同一生物学层级和同一统计量纲下比较全部候选主群的变化幅度",
+                        "observation": "目标主群排序居首且与其余同级主群区分清晰",
+                        "next_link": "沿核心文献 Fig. 1A→1F 纵向链进入下一节点的亚群细化",
+                        "reading": "**图上能看到什么：** 目标主群在全集比较中具有最清晰的正向富集。",
+                        "caution": "",
+                        "method_note": "在此写面向读者的统计检验与多重检验校正口径",
+                        "matches": []
+                    }
+                ]
+            }
+        ]
+    }
+    cfg_path.write_text(json.dumps(sample, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"INITIALIZED: {cfg_path}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="cherry-pick v3.2 离线审阅工作台 HTML 构建器")
+    ap.add_argument("--init", type=Path, help="在指定目录初始化最小 workbench.json 模板")
+    ap.add_argument("--config", type=Path, help="workbench.json 路径")
+    ap.add_argument("--out", type=Path, help="主版无损离线 HTML 输出路径")
+    ap.add_argument("--mirror", type=Path, help="可选：小于 4.8 MiB 的压缩镜像输出路径（需 Pillow）")
+    ap.add_argument("--mirror-limit", type=int, default=5_033_164, help="镜像体积上限（字节，默认 4.8 MiB）")
+    ap.add_argument(
+        "--shell",
+        choices=("auto", "am", "standalone"),
+        default="auto",
+        help="底层外壳模式：auto（默认，有 am.mjs + Node 时自动启用完整评论/标注/回复）| am | standalone",
+    )
+    ap.add_argument("--am-script", type=Path, help="显式指定 answer-me-with-html 的 am.mjs 路径")
+    ap.add_argument(
+        "--allow-all-manuscript",
+        action="store_true",
+        help="允许 4 张以上图卡全部标记为论文终图（仅限纯终图合集使用）",
+    )
+    ap.add_argument("--allow-leaks", action="store_true", help="仅调试用：允许存在疑似后端词警告而不阻断")
+    args = ap.parse_args()
+
+    if args.init:
+        scaffold_init(args.init)
+        return
+
+    if not args.config or not args.out:
+        ap.error("请提供 --config 与 --out，或使用 --init 初始化模板")
+
+    cfg_path = args.config.resolve()
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    base_dir = cfg_path.parent
+
+    main_html, stats = build_html(
+        cfg,
+        base_dir,
+        allow_leaks=args.allow_leaks,
+        shell=args.shell,
+        am_script=args.am_script,
+        allow_all_manuscript=args.allow_all_manuscript,
+    )
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_bytes(main_html.encode("utf-8"))
+    print(
+        f"BUILT_MAIN: {args.out} | shell={stats['shell']} | {stats['bytes']:,} B | "
+        f"nodes={stats['nodes']} steps={stats['steps']} manuscript_figs={stats['manuscript_figs']} "
+        f"process_figs={stats['process_figs']} refs={stats['references']}"
+    )
+
+    if args.mirror:
+        mirror_written = False
+        for max_w, q in [(1200, 78), (1050, 74), (900, 68), (760, 62), (640, 56), (520, 48)]:
+            m_html, m_stats = build_html(
+                cfg,
+                base_dir,
+                compress_max_w=max_w,
+                quality=q,
+                allow_leaks=args.allow_leaks,
+                shell=args.shell,
+                am_script=args.am_script,
+                allow_all_manuscript=args.allow_all_manuscript,
+            )
+            if m_stats["bytes"] < args.mirror_limit:
+                args.mirror.parent.mkdir(parents=True, exist_ok=True)
+                args.mirror.write_bytes(m_html.encode("utf-8"))
+                print(
+                    f"BUILT_MIRROR: {args.mirror} | shell={m_stats['shell']} | {m_stats['bytes']:,} B (max_w={max_w}, q={q})"
+                )
+                mirror_written = True
+                break
+        if not mirror_written:
+            print(f"FAIL: 无法将压缩镜像压至 {args.mirror_limit:,} B 以下", file=sys.stderr)
+            sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
