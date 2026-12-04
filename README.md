@@ -1,20 +1,33 @@
 <p align="center">
-  <img src="./assets/readme/hero.png" width="100%" alt="meta-bio-kit：做科研的Meta师兄生信多组学 AI 工具箱，首发开源 cherry-pick 阳性主线筛选与离线审阅工作台">
+  <img src="./assets/readme/hero.png" width="100%" alt="meta-bio-kit：做科研的Meta师兄生信多组学 AI 工具箱，已开源 cherry-pick 与 bio-code">
 </p>
 
 <p align="center">
-  <strong>做科研的Meta师兄</strong> · 面向单细胞与空间多组学的生信 AI 实战工具箱<br>
-  <a href="#一为什么要做-cherry-pick">背景与理念</a> ·
-  <a href="#二实拍界面离线双栏审阅工作台">实拍界面</a> ·
-  <a href="#三核心机制四步人机拍板闭环">四步机制</a> ·
-  <a href="#四仓库结构与-18-道历史翻车回归考题">门禁与回归</a> ·
+  <strong>做科研的Meta师兄</strong> · 面向单细胞与空间多组学的生信 AI 实战工具箱（已开源 <code>cherry-pick</code> 与 <code>bio-code</code>）<br>
+  <a href="#一已开源模块速览">模块速览</a> ·
+  <a href="#二cherry-pick阳性主线筛选与离线双栏审阅工作台">cherry-pick</a> ·
+  <a href="#三bio-code两段式拆步与线性科研脚本规范">bio-code</a> ·
+  <a href="#四仓库结构与-18-道历史翻车回归考题">结构与门禁</a> ·
   <a href="#五安装与快速上手">快速上手</a> ·
   <a href="#六高频问题与适用边界">FAQ 与边界</a>
 </p>
 
 ---
 
-## 一、为什么要做 `cherry-pick`
+## 一、已开源模块速览
+
+`meta-bio-kit` 不做号称“几分钟自动发文章”的黑盒流水线，而是把我们在真实单细胞与空间多组学课题里打磨稳定的**研究方法约束、脚本拆步纪律与人类审图门禁**拆成可直接安装进主流 AI 编程助手的独立技能包：
+
+| 模块 | 当前版本 | 核心职责 | 独立工具与测试 |
+|---|---|---|---|
+| **[`cherry-pick`](./cherry-pick/)** | `v3.2.4` | 锁定约 3 篇 CNS 骨架、纵向承接整套 `Fig. A→F`、按单个逻辑节点（1–3 图）出图并生成离线双栏 HTML 审阅工作台，守住指标层级与科学故事不跑偏 | `build_workbench.py` / `check_plot_spec.py` / `lint_figure_pdf.py` / 18 道回归考题 |
+| **[`bio-code`](./bio-code/)** | `v1.0.0` | 把生信 R/Python 分析代码写成线性、高可读的 Stata do-file 风格：第一部分按限速步骤落盘全量原始数据，第二部分提取整理 `plot data` 并按出版默认出图 | `audit_bio_script.py` 静态检查器 / 13 项单元测试 |
+
+两者在真实课题中顺次配合：**`cherry-pick`** 决定「每一步该做什么分析、对标哪篇顶刊的哪张 Panel、什么时候停下来人看图拍板」；**`bio-code`** 约束「落到磁盘上的每一份 `.R` / `.py` / `.Rmd` / `.qmd` 与批处理脚本怎么拆步、怎么落盘、怎么写注释和怎么导矢量图」。
+
+---
+
+## 二、`cherry-pick`：阳性主线筛选与离线双栏审阅工作台
 
 市面上有很多宣传「一键全自动科研」「零代码几天发 SCI」的黑盒工具。在一线做过单细胞或空间转录组课题的人都知道，靠黑盒硬凑出来的只是半成品——研究者和自己产出的图像陌生人一样，上组会或进审稿被问两句「为什么选这群细胞」「过滤阈值怎么定的」就答不上来。更隐蔽的坑在于，代码零报错、图长得也整齐，AI 却在背后悄悄跳掉了双联体过滤、漏做了样本批次校正，或者为了不超时只切片取前 30 个基因交差。
 
@@ -33,7 +46,7 @@
 
 我们不做一键代写论文的黑盒，而是把 **AI 擅长的探索执行** 与 **研究者必须亲自把关的拍板节点** 彻底划清。
 
-之所以坦然把首期开源工作命名为 **`cherry-pick`**，是因为对一线生信研究生来说，在严守原始数据与统计底线的前提下，从庞杂多组学结果里梳理出最清晰、逻辑最丝滑的一条阳性主线，并把它固化成稳定的工作流和工作习惯，本来就不是见不得人的事。直接叫 `cherry-pick`，最贴近大家做阳性主线筛选时的直观认知。
+之所以坦然把首期工作流命名为 **`cherry-pick`**，是因为对一线生信研究生来说，在严守原始数据与统计底线的前提下，从庞杂多组学结果里梳理出最清晰、逻辑最丝滑的一条阳性主线，并把它固化成稳定的工作流和工作习惯，本来就不是见不得人的事。直接叫 `cherry-pick`，最贴近大家做阳性主线筛选时的直观认知。
 
 同时，这套工作流为合法筛选划死了**三条不可逾越的学术红线**：
 
@@ -41,9 +54,7 @@
 - **绝不降低公认统计学门槛**，所有方法与指标必须有顶刊先例背书，禁止自造黑盒复合打分；
 - **内外严格分离**：内部探索期允许在顶刊认可的多种合法量化维度里寻找最敏感的清晰信号；一旦锁定主线，对外呈现必须以该合法口径跑出**全集无偏的筛选漏斗**，完整参数与样本口径如实保留在方法区与图注中可追溯。
 
----
-
-## 二、实拍界面：离线双栏审阅工作台
+### 实拍界面：离线双栏审阅工作台
 
 下面是使用本仓库 [`cherry-pick/scripts/build_workbench.py`](./cherry-pick/scripts/build_workbench.py) 在**公开合成单细胞基准样例**上实时构建并截取的离线 HTML 工作台界面（不含任何未发表课题数据，原像素截图）：
 
@@ -60,9 +71,7 @@
 - **右栏完整文献原图锚点**：集中展示核心参考文献的完整未裁剪整图（`参考1`、`参考2`），并在切换左栏图卡时自动跟随高亮对应 `Panel` 与承接理由，避免只截单个子图断章取义。
 - **原生批注与无依赖降级**：默认检测本机 `answer-me-with-html`（`am.mjs`）复用其暖纸排印、三套主题、卡片评论、段落标注与一键汇总回复引擎；若环境无 Node.js，自动无缝降级为内置纯 Python 离线单文件外壳。
 
----
-
-## 三、核心机制：四步人机拍板闭环
+### 核心机制：四步人机拍板闭环
 
 <p align="center">
   <img src="./assets/readme/cherry-pick-workflow.png" width="100%" alt="cherry-pick 四步人机拍板闭环：3篇CNS骨架、单节点1-3图、人看图拍板、18道门禁">
@@ -79,28 +88,65 @@
 
 ---
 
+## 三、`bio-code`：两段式拆步与线性科研脚本规范
+
+AI 默认写出的生信脚本往往带着浓重的软件工程惯性：把批次整合、差异检验、通路富集和十余张图全部串进同一个几百行大文件，或者动辄套上 `class PipelineManager`、`argparse` 和几十行封装函数。这样写出来的代码**算力重跑代价极高**——改一下配色、调整展示 Top 基因个数或换一种 `plot data` 格式化口径，就得把上游耗时十几分钟甚至几小时的计算整条重跑一遍；普通研究生也很难逐行看懂并顺手微调参数。
+
+<p align="center">
+  <img src="./assets/readme/bio-code-workflow.png" width="100%" alt="bio-code 两段式硬拆分机制：第一部分按限速算力落盘全量检查点，第二部分提取并整理 plot data 秒级重绘不重算">
+</p>
+
+[`bio-code/`](./bio-code/) 用一套宿主中立的指令与确定性检查器把代码拉回**研究者本位**：
+
+1. **两段式硬拆分（严禁多限速任务与绘图串行）**
+   - **第一部分 · 限速算力落盘全量原始数据**：将整合降维、全群差异、细胞互作、拟时序拟合、调控网络等耗时环节按独立阶段拆成编号脚本（`01_...`、`02_...`），每步仅运行自身计算并落盘**未截断的全量原始对象与统计全表**（`.rds` / `.qs` / `.h5ad` / `.tsv` / `.csv`），不在上游顺手按单张图的需求做 Top-N 截取或专用格式重塑。
+   - **第二部分 · 从检查点提取、格式化 `plot data` 并可视化**：独立脚本只读上游检查点，在内部完成筛选、子集提取、排序汇总、宽长表转换与绘图保存。调整口径、样式或版面时秒级重跑第二部分即可，绝不触碰第一部分算力。
+   - **集群单作业顺序串联**：有先后依赖的多步脚本写入**同一个** Slurm 作业依次执行（`01 && 02 && 03`），避免拆碎提交多个并发作业占满队列名额；轻量级绘图脚本直接运行。
+2. **线性命令式风格、舒适行宽与短块呼吸感**
+   - 贴近 Stata do-file 习惯自上而下直白书写，保留有语义的中间对象；不强行套用 Black/PEP 8 拆行，简单读写、筛选、列选择与 `rename` 单行写清，日常行宽自然保持在 40–80 字符区间，严禁把多层嵌套或十余个参数挤进超长单行（`> 120` 字符）；多参数构建与绘图按参数组垂直对齐，每段维持 3–8 行紧凑呼吸块。
+   - 超过 3 个主阶段的脚本在顶部 2–3 行用途/环境/输入输出说明后紧跟极简**路线总纲**，正文用 Positron / RStudio 可识别大纲分层；关键节点输出过滤前后实数对照（如过滤前后细胞数与 `value_counts()`），并用行尾短注点破易错口径（如人鼠基因前缀差异、计数器层与矩阵方向）。
+   - **既有长脚本无损整理模式**：补齐 Positron/RStudio 大纲和中文意图注释时，严守原阈值、统计方法、输出路径与结果零漂移，不夹带 `rm(list = ls())`、内联装包或多余测试输出。
+3. **科学表达分离与轻量矢量出图默认**
+   - 展示术语与内部布尔/QC 变量彻底分离，严禁在画布底部或边角印出阈值漏斗与方法注脚；内置 Matplotlib（`pdf.fonttype = 42`）与 R `ggplot2`（`grDevices::cairo_pdf`、禁用轮廓化文字的 `showtext`、显式设置 `axis.text` 与 `margin(3,3,3,3,"pt")`）最小模板，支持通过开源 `pdfCropMargins` 无损裁掉四周多余白边。
+4. **零依赖静态审计与隔离对照实测**
+   - 内置纯 Python 标准库检查器 [`bio-code/scripts/audit_bio_script.py`](./bio-code/scripts/audit_bio_script.py)（支持 `.R` / `.py` / `.Rmd` / `.qmd` / `.sbatch`，覆 14 条规则，含计算绘图混写、多限速阶段串行、清工作区/装包、个人绝对路径、`showtext`、彩虹色阶、画布注脚与 Slurm 碎片作业拦截）及 13 项单元测试。
+   - 在空间转录组全流程拆分、既有 Bulk RNA-seq 脚本无损整理与 FastAPI 工程负向边界 3 项隔离对照评测中，加载 `bio-code` 组自动化检查通过率 **100.0%**（基线无技能组 **86.7%**：基线在空间转录组任务上生成了 >1,600 行的跨文件重型工程包装并缺少中文入口大纲，在无损整理任务上擅自把就近参数抽到顶部并追加了额外打印）。
+
+---
+
 ## 四、仓库结构与 18 道历史翻车回归考题
 
 ```text
 meta-bio-kit/
 ├── README.md
 ├── LICENSE
-├── assets/readme/                 # 首页视觉插画与工作台实拍截图
-└── cherry-pick/                   # 首发开源技能本体（可独立安装）
-    ├── SKILL.md                   # 跨宿主技能主入口与核心纪律
-    ├── README.md                  # 技能模块独立说明
-    ├── references/                # 四阶段执行细则、阅读层规范与 18 道回归用例（regression-cases.json）
-    ├── assets/                    # 离线工作台双栏样式与交互脚本
-    └── scripts/
-        ├── check_plot_spec.py     # 画图前生物学层级、单位与视觉来源拦截器
-        ├── build_workbench.py     # 单一连续流离线 HTML 与轻量镜像构建器
-        ├── lint_figure_pdf.py     # 绘图代码静态扫描与 pdfCropMargins 无损去白边
-        ├── check_public_config.py # 公开交付文本隐私与内部词泄露扫描
-        ├── run_regression_checks.py # 一键运行 18 道回归考题
-        └── verify_reading_layer.py  # 浏览器阅读层与交互验收脚本
+├── assets/readme/                      # 首页视觉插画与工作台实拍截图
+├── cherry-pick/                        # 模块 1：阳性主线筛选与离线双栏审阅工作台
+│   ├── SKILL.md                        # 跨宿主技能主入口与四阶段纪律
+│   ├── README.md                       # 技能模块独立说明
+│   ├── references/                     # 文献骨架、拆步编排、审图规则、阅读层与回归用例集
+│   ├── assets/                         # 离线单一连续流样式与左右联动交互脚本
+│   └── scripts/
+│       ├── check_plot_spec.py          # 画图前生物学层级、单位与视觉来源拦截器
+│       ├── build_workbench.py          # 单一连续流离线 HTML 与轻量镜像构建器
+│       ├── lint_figure_pdf.py          # 绘图代码静态扫描与 pdfCropMargins 无损去白边
+│       ├── check_public_config.py      # 公开交付文本隐私与内部词泄露扫描
+│       ├── run_regression_checks.py    # 一键运行 18 道回归考题
+│       └── verify_reading_layer.py     # 浏览器阅读层与交互验收脚本
+└── bio-code/                           # 模块 2：两段式拆步与线性科研脚本规范
+    ├── SKILL.md                        # 跨宿主技能主入口、三模式路由与核心纪律
+    ├── README.md                       # 技能模块独立说明
+    ├── references/
+    │   ├── linear-scripting-guide.md   # 两段式硬拆、舒适行宽、路线总纲与无损整理规范
+    │   ├── scientific-plot-basics.md   # 科学表达分离、具名配色与 R/Python 矢量导出模板
+    │   └── examples-before-after.md    # R/Seurat、Python/Scanpy 与长脚本整理正反例
+    ├── scripts/
+    │   └── audit_bio_script.py         # 14 条规则静态检查器（支持 R/Py/Rmd/qmd/Slurm）
+    └── tests/
+        └── test_audit_bio_script.py    # 13 项单元测试与脱敏守卫
 ```
 
-### 18 道真实历史翻车回归考题（`regression-cases.json`）
+### 18 道真实历史翻车回归考题（`cherry-pick`）
 
 我们在真实单细胞与空间多组学课题里反复踩过的 18 类高频雷区，已全部固化为可自动运行的回归测试集（`python cherry-pick/scripts/run_regression_checks.py`），每次修改规则或换模型前先跑一遍：
 
@@ -115,64 +161,73 @@ meta-bio-kit/
 
 ### 环境要求
 
-- **必需**：Python `3.10+`（核心校验、18 道回归测试与独立版离线 HTML 构建器仅依赖 Python 标准库，跨 Windows / macOS / Linux 零外部依赖运行）。
+- **必需**：Python `3.10+`（两个技能的核心检验、工作台构建、18 道回归考题与 13 项脚本审计测试均只依赖 Python 标准库，跨 Windows / macOS / Linux 零外部依赖运行）。
+- **无需 API Key 或外部账号配置**：两套技能均完全本地运行，不包含密钥或网络外传。
 - **可选增强**：
   - 启用原生卡片评论、段落标注与一键回复汇总：本机安装 `answer-me-with-html`（`am.mjs`）与 Node.js；
   - 启用 PDF 无损紧裁死白边与矢量审查：`pip install pdfCropMargins PyMuPDF`；
   - 启用 `< 4.8 MiB` 轻量压缩 HTML 镜像：`pip install Pillow`。
 
-### 1. 克隆仓库并验证 18 道回归考题
+### 1. 克隆仓库并验证全部测试与回归
 
 ```bash
 git clone https://github.com/xiaojinlucky/meta-bio-kit.git
 cd meta-bio-kit
+
+# 运行 cherry-pick 18 道回归考题（预期：18/18 PASS, 0 FAIL）
 python cherry-pick/scripts/run_regression_checks.py
+
+# 运行 bio-code 13 项单元测试（预期：Ran 13 tests ... OK）
+python -m unittest discover -s bio-code/tests -v
 ```
 
-终端输出 `REGRESSION SUMMARY: 18/18 PASS, 0 FAIL` 即表示全部前置门禁与工作台构建链路可用。
-
-### 2. 初始化并生成首个双栏离线审阅工作台
+### 2. 使用 `cherry-pick` 构建工作台与审查 PDF
 
 ```bash
-# 初始化最小 workbench.json 模板
+# 初始化并构建双栏离线 HTML（可选 --mirror 输出 <4.8 MiB 压缩镜像）
 python cherry-pick/scripts/build_workbench.py --init ./my_workbench
-
-# 构建离线双栏 HTML（同时可选输出 <4.8 MiB 的压缩镜像便于分享预览）
 python cherry-pick/scripts/build_workbench.py \
   --config ./my_workbench/workbench.json \
   --out ./my_workbench/review.html \
   --mirror ./my_workbench/review_light.html
-```
 
-生成的 `review.html` 无需任何后端服务，直接在本地浏览器打开即可审图。
-
-### 3. 画图前语义检查与出图后无损去白边
-
-```bash
 # 动笔画图前检查层级、量纲与视觉来源
 python cherry-pick/scripts/check_plot_spec.py --spec ./plot_spec.json
 
 # 出图后检查绘图代码规范，并用 pdfCropMargins 无损裁掉四周无效白边、同步输出 300 dpi PNG
-python cherry-pick/scripts/lint_figure_pdf.py ./figure_1a.pdf \
-  --code ./plot_1a.R \
-  --trim --sync-png
+python cherry-pick/scripts/lint_figure_pdf.py ./figure_1a.pdf --code ./plot_1a.R --trim --sync-png
+```
+
+### 3. 使用 `bio-code` 审计任意科研脚本或目录
+
+```bash
+# 检查脚本是否混写多限速阶段、混写计算与画图、缺少文件头或使用 showtext / rainbow 等问题
+python bio-code/scripts/audit_bio_script.py ./my_analysis_scripts/ --strict
 ```
 
 ### 4. 安装为跨宿主 Agent Skill
 
-将 [`cherry-pick/`](./cherry-pick/) 目录复制或软链到你日常使用的 AI 编程工具技能目录即可（已在 `SKILL.md` 中显式排除 `git cherry-pick`，不会与 Git 命令冲突）：
+既可以让你的 AI 编程助手直接安装整个工具箱（或运行可选 `npx` 命令行工具，仅该安装命令需 Node.js）：
 
 ```bash
-# 示例：安装到通用 Agent / Codex / Claude Code 目录（任选其一）
-ln -s "$(pwd)/cherry-pick" ~/.agents/skills/cherry-pick
-# 或：cp -r ./cherry-pick ~/.codex/skills/cherry-pick
-# 或：cp -r ./cherry-pick ~/.claude/skills/cherry-pick
+npx skills add xiaojinlucky/meta-bio-kit
 ```
 
-安装后在对话中直接描述你的数据结构与当前节点即可触发，例如：
+也可以将 [`cherry-pick/`](./cherry-pick/) 与 [`bio-code/`](./bio-code/) 两个目录直接软链或复制到常用工具的技能目录：
+
+```bash
+ln -s "$(pwd)/cherry-pick" ~/.agents/skills/cherry-pick
+ln -s "$(pwd)/bio-code" ~/.agents/skills/bio-code
+```
+
+触发示例：
 
 ```text
+# 梳理文献骨架与看图拍板（cherry-pick）
 请用 cherry-pick 帮我梳理这份多阶段单细胞数据的阳性主线：先帮我拆分故事文献与数据结构文献、锁定 3 篇 CNS 核心骨架论文并列出 Fig. A→F 承接清单，确认骨架后再只跑节点 1 的前 2 张图并刷新离线审阅工作台。
+
+# 按两段式拆步写分析脚本或整理旧代码（bio-code）
+请按 bio-code 规范帮我把这套空间转录组流程拆成两段：第一部分把空间聚类和全量差异检验拆成独立脚本落盘检查点；第二部分读取检查点准备 plot data 并导出可编辑矢量 PDF；再把全部顺序步骤写入同一份 Slurm 提交脚本。
 ```
 
 ---
@@ -183,14 +238,14 @@ ln -s "$(pwd)/cherry-pick" ~/.agents/skills/cherry-pick
 
 区别在三条硬底线：不改原始数据、不降统计门槛、不编造指标。现实课题几乎没有完美数据，我们是在 CNS 正刊已经验证过的多种合法量化维度里寻找最敏感的一条，再用这条胜出的合法口径跑出全集无偏排序；主图修剪掉的是不影响结论的旁枝末节和防御性噪音，全部样本量、分母与参数口径依然如实写入方法区与图注可追溯。
 
-### Q2：为什么不做全自动多 Agent 流水线，反而保留人工拍板？
+### Q2：为什么 `bio-code` 要把“第一部分限速计算”和“第二部分提取与 plot data 出图”拆得这么硬？
 
-科研探索不是需求确定的软件工程。上游细胞注释或筛选方向只要第一步偏了，后面跑得越快、精修越细，浪费越大。按 1–3 张图的单个逻辑节点看图拍板，可以在 10 分钟内止损纠偏；而重型多 Agent 盲审与多数票仲裁速度较慢，因此只保留为关键分叉节点的按需可选模式，不绑进日常默认流程。
+因为真实科研里 80% 的返工都发生在「图难看、阈值要微调、标签要改名、表格格式要调整」这些下游环节。如果把它们和动辄跑几十分钟的降维整合、拟时序或差异检验混在同一份脚本里，每次调图都要重付一次高昂算力。拆清两层边界且第一部分只存**未截断的全量检查点**，就能让下游调图永远停留在秒级反馈。
 
-### Q3：`cherry-pick` 的明确边界是什么？
+### Q3：`cherry-pick` 与 `bio-code` 各自的明确边界是什么？
 
-- **负责**：文献骨架拆解、单节点分析编排、画图前层级与单位核对、PDF 无损去白边质检、以及离线双栏 HTML 审阅工作台生成与验证。
-- **不负责**：全自动代写论文全文、Word 稿件排版导出、合作者脱敏加密打包，以及单张已有图的纯字号微调。
+- **`cherry-pick`**：负责文献骨架拆解、单节点分析节奏、画图前层级与单位核对、PDF 无损去白边质检及离线双栏 HTML 工作台生成；**不负责**代写论文全文、Word 排版导出、合作者加密打包，以及单张已有图的纯字号微调。
+- **`bio-code`**：负责科研分析脚本的线性命令式写法、两段式拆步、Positron/RStudio 大纲注释与轻量矢量出图规范；**不负责**构建长期维护的大型工程软件/Web 服务框架、跨文献主线筛选或整篇论文写作。
 
 ---
 
@@ -199,11 +254,11 @@ ln -s "$(pwd)/cherry-pick" ~/.agents/skills/cherry-pick
 ### 与其他公开仓库的分工
 
 - [`xiaojinlucky/skills`](https://github.com/xiaojinlucky/skills)：面向生物医学与生信研究生的通用科研思路 Skills（定题、开题、文献综合与答辩决策）
-- **`xiaojinlucky/meta-bio-kit`**（本仓库）：生信多组学数据分析与审图实操工具箱（首发开源 `cherry-pick`）
+- **`xiaojinlucky/meta-bio-kit`**（本仓库）：生信多组学数据分析与审图实操工具箱（已开源 `cherry-pick` 与 `bio-code`）
 - [`xiaojinlucky/ai-paper-reading`](https://github.com/xiaojinlucky/ai-paper-reading)：用 AI 精读生命科学机制论文的方法、提示词与原文核查案例
 
 ### 作者与交流
 
 - 小红书：**做科研的Meta师兄**（中山大学医学博士 · 单细胞多组学 / 空间多组学 · 科研 AI 工具实战）
-- 欢迎在 [Issues](https://github.com/xiaojinlucky/meta-bio-kit/issues) 分享你在生信分析或审图中的真实踩坑案例，共同扩充回归考题库。
+- 欢迎在 [Issues](https://github.com/xiaojinlucky/meta-bio-kit/issues) 分享你在生信分析、脚本拆步或审图中的真实踩坑案例，共同扩充回归考题库。
 - 本仓库基于 [MIT License](./LICENSE) 开源。
