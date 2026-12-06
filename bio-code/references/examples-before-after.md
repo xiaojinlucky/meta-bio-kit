@@ -1,12 +1,12 @@
 # 正反脚本范例（合成基准场景）
 
-上级入口：[SKILL.md](../SKILL.md)。以下示例均采用拟真单细胞基准场景，展示如何将「大泥球单脚本」改写为限速计算与绘图分离的线性命令式研究脚本。
+上级入口：[SKILL.md](../SKILL.md)。以下示例均采用拟真单细胞基准场景，展示如何将混杂成团的单个大脚本改写为限速计算与绘图分离的线性命令式研究脚本。
 
-## 1. R / Seurat：单脚本混写 vs 分步落盘与绘图分离
+## 1. R / Seurat：单脚本混写 vs 分步存数据与绘图分离
 
 ### 反例（禁止写法）
 
-同时包含清工作区、装包、两个耗时计算步骤与出图，无检查点落盘，使用 `showtext` 转轮廓字体并在画布底部泄露筛选规则：
+同时包含清工作区、装包、两个耗时计算步骤与出图，无中间结果保存，使用 `showtext` 转轮廓字体并在画布底部泄露筛选规则：
 
 ```r
 rm(list = ls())
@@ -19,13 +19,14 @@ p <- DotPlot(obj, features = head(markers$gene, 10)) + labs(caption = "filtered:
 ggsave("dotplot.pdf", p)
 ```
 
-### 正例：第一部分限速步骤 1——批次整合与聚类落盘（`01_harmony_cluster.R`）
+### 正例：第一部分限速步骤 1——批次整合与聚类保存（`01_harmony_cluster.R`）
 
 ```r
-# 作用：对示例单细胞对象执行标准化、PCA、Harmony 批次整合与聚类并落盘完整对象
+# 作用：对示例单细胞对象执行标准化、PCA、Harmony 批次整合与聚类并保存完整对象
+# 参考教程：Seurat 标准整合与聚类官方流程（按本机 vignette 核对函数版本）
 # 运行环境：conda 环境 r-sc（项目根目录运行）
 # 输入：data/demo_sc_qc.rds；输出：results/01_clustered.rds
-# 路线：Step1 读入与前后实数核对 -> Step2 标准化与整合聚类 -> Step3 落盘检查点
+# 路线：Step1 读入与前后实数核对 -> Step2 标准化与整合聚类 -> Step3 保存完整检查点
 
 library(Seurat)
 library(harmony)
@@ -61,10 +62,10 @@ print(table(Idents(seu)))
 saveRDS(seu, "results/01_clustered.rds")
 ```
 
-### 正例：第一部分限速步骤 2——全群差异标记计算与全表落盘（`02_find_markers.R`）
+### 正例：第一部分限速步骤 2——全群差异标记计算与保存全表（`02_find_markers.R`）
 
 ```r
-# 作用：读取聚类检查点计算全群差异标记基因，落盘未截断全量统计表
+# 作用：读取聚类检查点计算全群差异标记基因，保存未截断全量统计表
 # 运行环境：conda 环境 r-sc（项目根目录运行）
 # 输入：results/01_clustered.rds；输出：results/02_markers_all.tsv
 
@@ -81,11 +82,39 @@ print(head(markers_all[, c("cluster", "gene", "avg_log2FC", "p_val_adj")], 10))
 write.table(markers_all, "results/02_markers_all.tsv", sep = "\t", quote = FALSE, row.names = FALSE)
 ```
 
-### 正例：第二部分——提取内容、准备 plot data 与出图（`03_plot_top_markers.R`）
+### 正例：第二部分 A——读取检查点生成教程阶段诊断图（`03_plot_diagnostics.R`）
+
+顺着通用四阶段的预处理与建模验收要求，单独读取第一部分保存的 `01_clustered.rds` 绘制降维拐点图与聚类 UMAP 诊断图；不重跑前面耗时整合，也能按教程顺序逐张核对参数与分群是否合理：
 
 ```r
-# 作用：从限速检查点提取显著基因并格式化 Top3 plot data，导出矢量点图
-# 运行环境：conda 环境 r-sc（秒级重绘脚本，调图或改展示个数不重跑上游计算）
+# 作用：读取聚类检查点输出方差拐点诊断图与分群 UMAP，核验主成分与批次整合效果
+# 运行环境：conda 环境 r-sc（轻量绘图脚本，不重跑上游计算）
+# 输入：results/01_clustered.rds；输出：figures/diag_elbow.pdf，figures/diag_umap.pdf
+
+library(Seurat)
+library(ggplot2)
+
+seu <- readRDS("results/01_clustered.rds")
+print(table(seu$condition, Idents(seu)))
+
+# 阶段诊断图 1：核对主成分方差拐点（证明所选 dims 涵盖主要信号）
+p_elbow <- ElbowPlot(seu, ndims = 40) +
+  labs(title = "PCA variance elbow check") +
+  theme_classic(base_family = "Arial", base_size = 9)
+ggsave("figures/diag_elbow.pdf", p_elbow, device = grDevices::cairo_pdf, width = 95, height = 75, units = "mm")
+
+# 阶段诊断图 2：核对分群与样本混合情况（确认批次校正无明显偏倚）
+p_umap <- DimPlot(seu, reduction = "umap", group.by = "seurat_clusters", split.by = "condition") +
+  labs(title = "Cluster structure by condition") +
+  theme_classic(base_family = "Arial", base_size = 9)
+ggsave("figures/diag_umap.pdf", p_umap, device = grDevices::cairo_pdf, width = 145, height = 75, units = "mm")
+```
+
+### 正例：第二部分 B——提取内容、整理 `plot data` 并导出结果图（`04_plot_top_markers.R`）
+
+```r
+# 作用：从第一部分保存的结果筛选显著基因并整理 Top3 plot data，导出矢量点图
+# 运行环境：conda 环境 r-sc（调图或改展示个数不重跑上游计算）
 # 输入：results/01_clustered.rds，results/02_markers_all.tsv；输出：figures/fig1_markers.pdf/png
 
 library(Seurat)
@@ -93,7 +122,7 @@ library(ggplot2)
 
 pt_to_lwd <- function(pt) pt / (ggplot2::.pt * 0.75)
 
-# Step1. 读取限速步骤落盘数据并提取、格式化 plot data ----
+# Step1. 读取第一部分保存的数据并提取、整理 plot data ----
 seu <- readRDS("results/01_clustered.rds")
 markers_all <- read.delim("results/02_markers_all.tsv", stringsAsFactors = FALSE)
 sig_markers <- markers_all[markers_all$p_val_adj < 0.05, ]  # 仅在绘图层做展示筛选
@@ -134,7 +163,7 @@ ggsave(
 #SBATCH --mem=32G
 #SBATCH --time=02:00:00
 
-Rscript scripts/01_harmony_cluster.R && Rscript scripts/02_find_markers.R && Rscript scripts/03_plot_top_markers.R
+Rscript scripts/01_harmony_cluster.R && Rscript scripts/02_find_markers.R && Rscript scripts/03_plot_diagnostics.R && Rscript scripts/04_plot_top_markers.R
 ```
 
 ---
@@ -159,7 +188,8 @@ class AnalysisPipelineManager:
 ### 正例：`01_rank_genes.py` 与 `02_plot_volcano.py`
 
 ```python
-# 作用：计算处理组与对照组的细胞级差异基因，落盘完整结果表供下游出图
+# 作用：计算处理组与对照组的细胞级差异基因，保存完整结果表供下游出图
+# 参考教程：Scanpy 官方差异分析教程（按当前安装版本核对 API 签名）
 # 运行环境：Python 3.11 + scanpy（项目根目录运行）
 # 输入：data/demo_adata.h5ad；输出：results/01_ranked.h5ad，results/01_deg.csv
 
@@ -177,7 +207,7 @@ deg_raw = sc.get.rank_genes_groups_df(adata, group="treated")
 deg_df = deg_raw.rename(columns={"names": "gene", "logfoldchanges": "log2fc", "pvals_adj": "padj"})
 print(deg_df.head(5))
 
-# Step3. 落盘计算检查点与完整结果表
+# Step3. 保存中间对象与完整结果表
 adata.write_h5ad("results/01_ranked.h5ad")
 deg_df.to_csv("results/01_deg.csv", index=False)
 ```

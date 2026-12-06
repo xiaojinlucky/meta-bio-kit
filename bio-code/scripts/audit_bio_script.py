@@ -17,7 +17,10 @@ SLURM_SUFFIXES = {".sh", ".sbatch", ".slurm"}
 HEAVY_COMPUTE_RE = re.compile(
     r"\b(?:RunHarmony|IntegrateLayers|IntegrateData|FindAllMarkers|FindMarkers|"
     r"SCTransform|computeCommunProb|learn_graph|order_cells|slingshot|"
-    r"sc\.tl\.umap|harmony_integrate|rank_genes_groups|infercnv|pyscenic)\s*\("
+    r"sc\.tl\.umap|harmony_integrate|rank_genes_groups|infercnv|pyscenic|"
+    r"DESeq|glmQLFit|glmFit|voom|blockwiseModules|ConstructNetwork|"
+    r"run_rctd|run_cell2location|Cell2location|"
+    r"GridSearchCV|RandomizedSearchCV|cross_val_score|optuna\.create_study|brm)\s*\("
 )
 RATE_LIMITING_STAGE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -26,7 +29,7 @@ RATE_LIMITING_STAGE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     (
         "differential_expression",
-        re.compile(r"\b(?:FindAllMarkers|FindMarkers|rank_genes_groups)\s*\("),
+        re.compile(r"\b(?:FindAllMarkers|FindMarkers|rank_genes_groups|DESeq|glmQLFit|glmFit|voom)\s*\("),
     ),
     (
         "cell_communication",
@@ -39,6 +42,14 @@ RATE_LIMITING_STAGE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "grn_or_cnv",
         re.compile(r"\b(?:pyscenic|infercnv|run_pyscenic|run_grnboost2)\s*\("),
+    ),
+    (
+        "deconv_or_coexpression",
+        re.compile(r"\b(?:blockwiseModules|ConstructNetwork|run_rctd|run_cell2location|Cell2location)\s*\("),
+    ),
+    (
+        "model_tuning_resampling",
+        re.compile(r"\b(?:GridSearchCV|RandomizedSearchCV|cross_val_score|optuna\.create_study|brm)\s*\("),
     ),
 )
 PLOT_SAVE_RE = re.compile(

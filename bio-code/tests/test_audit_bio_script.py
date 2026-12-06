@@ -355,6 +355,28 @@ class AuditBioScriptTests(unittest.TestCase):
             for word in forbidden:
                 self.assertNotIn(word, text, f"泄露词 {word} 出现在 {doc}")
 
+    def test_general_scientific_heavy_compute_stages_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "bulk_de.R").write_text(
+                "dds <- DESeq(dds)\nres <- results(dds)\nggsave('volcano.pdf', p)\n",
+                encoding="utf-8",
+            )
+            (root / "ml_tune.py").write_text(
+                "search = GridSearchCV(est, grid, cv=5).fit(X, y)\n"
+                "plt.savefig('roc.pdf')\n",
+                encoding="utf-8",
+            )
+            (root / "multi_general.R").write_text(
+                "dds <- DESeq(dds)\nnet <- blockwiseModules(datExpr)\nsaveRDS(net, 'net.rds')\n",
+                encoding="utf-8",
+            )
+            findings = audit_mod.audit_target(root)
+            rules_by_file = {(f.file, f.rule, f.severity) for f in findings}
+            self.assertIn(("bulk_de.R", "monolith_compute_and_plot_no_checkpoint", "FAIL"), rules_by_file)
+            self.assertIn(("ml_tune.py", "monolith_compute_and_plot_no_checkpoint", "FAIL"), rules_by_file)
+            self.assertIn(("multi_general.R", "multi_rate_limiting_stages_serialized", "WARN"), rules_by_file)
+
 
 if __name__ == "__main__":
     unittest.main()
