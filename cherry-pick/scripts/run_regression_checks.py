@@ -179,7 +179,7 @@ def run_case(case: dict) -> tuple[bool, str]:
             if p_ok.returncode != 0:
                 return False, f"default structured bio_meaning build failed: {p_ok.stderr[:220]}"
             html_ok = out_ok.read_text(encoding="utf-8")
-            for needle in ('data-bio-mode="structured"', "核心意义与主线作用", "核心意义", "筛选定位", "排除假设", "主线作用"):
+            for needle in ('data-bio-mode="structured"', "核心意义与主线作用", "核心意义", "筛选定位", "排除干扰", "主线作用"):
                 if needle not in html_ok:
                     return False, f"missing structured bio_meaning element {needle}"
 
@@ -276,7 +276,8 @@ def run_case(case: dict) -> tuple[bool, str]:
                 'class="rv-flow-strip"',
                 'class="rv-scan-list"',
                 'class="rv-detail-drawer rv-detail-caution"',
-                "展开完整数据明细",
+                "详细数据",
+                "背景说明",
             ):
                 if needle not in h:
                     return False, f"missing progressive disclosure element {needle}"
@@ -285,6 +286,47 @@ def run_case(case: dict) -> tuple[bool, str]:
             if h.index('<figure class="am-figure">') > h.index('class="rv-evidence-block"'):
                 return False, "figure must appear before detailed evidence block"
             return True, "3-layer progressive disclosure, overview auto-fold, ①②③ list chunking & figure-first layout verified"
+
+    if kind == "ai_copy_smell_guard":
+        with tempfile.TemporaryDirectory() as td:
+            wb_dir = Path(td) / "wb"
+            out_ok = Path(td) / "clean_copy.html"
+            subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--init", str(wb_dir)],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            cfg_path = wb_dir / "workbench.json"
+            p_ok = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--config", str(cfg_path), "--out", str(out_ok), "--shell", "standalone"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if p_ok.returncode != 0:
+                return False, f"clean starter copy failed: {p_ok.stderr[:220]}"
+            h_ok = out_ok.read_text(encoding="utf-8")
+            for needle in ("章节", "分析目的", "下一步", "分析方法", "当前看", "文献原图"):
+                if needle not in h_ok:
+                    return False, f"missing refined panel label {needle}"
+
+            bad_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            bad_cfg["nodes"][0]["nav_label"] = "柱 1：受体门控筛选"
+            bad_cfg["nodes"][0]["steps"][0]["method_note"] = "按单细胞聚类粒度 0.5 划分亚群"
+            bad_path = Path(td) / "bad_copy.json"
+            bad_path.write_text(json.dumps(bad_cfg, ensure_ascii=False), encoding="utf-8")
+            p_bad = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--config", str(bad_path), "--out", str(Path(td) / "bad.html"), "--shell", "standalone"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            err = p_bad.stdout + "\n" + p_bad.stderr
+            if "AI_COPY_SMELL" not in err or "柱 1" not in err or "受体门控" not in err or "粒度" not in err:
+                return False, f"failed to warn on translationese/AI copy smells: {err[:260]}"
+            return True, "refined 2-4 char panel labels verified & AI_COPY_SMELL warned on 柱/门控/粒度"
 
     return False, f"unknown case kind: {kind}"
 

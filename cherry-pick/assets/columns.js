@@ -514,7 +514,7 @@
       ? ('（正图' + (step.figure_id ? ' · ' + step.figure_id : '') + '）')
       : '';
     if (follow) {
-      follow.textContent = (config.ui.follow_label || '当前图卡') + ' ' + step.code + ' · ' + step.title + msTag;
+      follow.textContent = (config.ui.follow_label || '当前看') + ' ' + step.code + ' · ' + step.title + msTag;
     }
     renderTutorialBanner(mod, step);
     const matches = Array.isArray(step.matches) ? step.matches : [];

@@ -66,6 +66,15 @@ CIRCLED_NUM_RX = re.compile(r"[①②③④⑤⑥⑦⑧⑨⑩]")
 CIRCLED_SPLIT_RX = re.compile(r"(?=[①②③④⑤⑥⑦⑧⑨⑩])")
 PAREN_NUM_SPLIT_RX = re.compile(r"(?:^|(?<=[；;。:\s]))(?=[（(][1-9][）)])")
 
+# 翻译腔与 AI 味高频违和词提示
+AI_COPY_SMELL_RULES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"柱\s*[0-9一二三四五六七八九十]+"), "「柱 N」是英文 Pillar 的生硬直译，请改为中文科研常用的「第 1 部分 / 第 2 部分」"),
+    (re.compile(r"(?:受体|预存)门控"), "非离子通道语境禁用「门控」（gating 直译），请改为「受体筛选 / 预存受体」"),
+    (re.compile(r"聚类的?粒度"), "「粒度」是 granularity 直译，中文生信规范用「分辨率」"),
+    (re.compile(r"(?:^|[\s：:，,（(|])(?:锁|锚)\s*[A-Za-z][A-Za-z0-9_-]*"), "避免硬压单字动词（如「锁 GeneX」），请补回正常动宾如「筛选出 / 找出 / 指向」"),
+    (re.compile(r"(?:纯单敲|(?<!亚群)(?<!细胞)(?<!群)内重编程|立项锚点|主线卡位|证据链联动|全流程口径)"), "避免生造拼词或中台黑话，请改为日常科研表达（如「单 TF 虚拟敲除」「亚群内重编程」「研究起点」「相关图」「分析方法」）"),
+]
+
 BASE_THEME_CSS = """/* Standalone base theme tokens (blueprint drafting default; zero external runtime dependency) */
 :root{
   --ink:#1b2430;--ink-2:#4b5563;--ink-3:#7b8494;
@@ -631,6 +640,23 @@ def _extract_lead_sentence(text: str, max_len: int = 95) -> tuple[str, str]:
     return s[:cut].rstrip("，,；; ") + "…", s
 
 
+def _check_ai_copy_smells(texts: list[tuple[str, str]]) -> None:
+    """排查典型翻译腔（如 Pillar -> 柱 N、granularity -> 粒度、gating -> 门控）与生硬 AI 拼词并输出提醒。"""
+    seen: set[tuple[str, str]] = set()
+    for loc, txt in texts:
+        if not txt:
+            continue
+        for rx, advice in AI_COPY_SMELL_RULES:
+            m = rx.search(txt)
+            if not m:
+                continue
+            key = (loc, m.group(0))
+            if key in seen:
+                continue
+            seen.add(key)
+            print(f"WARN: AI_COPY_SMELL [{loc}] 命中 {m.group(0)!r}：{advice}", file=sys.stderr)
+
+
 def _render_scan_list(items: list[str]) -> str:
     lis = "".join(f"<li>{render_inline_md(it)}</li>" for it in items if it.strip())
     return f'<ul class="rv-scan-list">{lis}</ul>' if lis else ""
@@ -695,7 +721,7 @@ def _render_scannable_evidence(
             if lead
             else f'<p class="rv-ev-lead"><strong>{html.escape(label)}：</strong>{render_inline_md(items[0])}</p>'
         )
-        summary_txt = f"{drawer_title}（共 {len(items)} 项）"
+        summary_txt = f"{drawer_title}（共 {len(items)} 条）"
         cls_attr = f"rv-detail-drawer {extra_drawer_cls}".strip()
         return (
             f'<div class="rv-evidence-block">{lead_html}'
@@ -717,7 +743,7 @@ def _render_scannable_evidence(
     return f'<p class="wt-field"><strong>{html.escape(label)}：</strong>{render_inline_md(s)}</p>'
 
 
-def _render_caution_block(caution: str, label: str = "结果局限") -> str:
+def _render_caution_block(caution: str, label: str = "局限与注意") -> str:
     """边界说明渐进式披露：简短边界单行轻提示，多条详述自动分条折进平静抽屉避免防御文字墙。"""
     s = re.sub(r"^(?:边界披露|结果局限|证据边界)\s*[：:]\s*", "", (caution or "").strip())
     if not s:
@@ -768,7 +794,7 @@ def _render_overview_banner(
         bg_inner = _render_scan_list(clauses) if len(clauses) >= 2 else f"<p>{render_inline_md(extra_bg)}</p>"
         bg_drawer = (
             '<details class="rv-detail-drawer wt-overview-more">'
-            '<summary>展开课题背景与全流程口径</summary>'
+            '<summary>背景说明</summary>'
             f'<div class="rv-detail-body">{bg_inner}</div></details>'
         )
 
@@ -779,7 +805,7 @@ def _render_overview_banner(
         if not item_s:
             continue
         leak_check_pool.append((f"ui:overview:item_{i}", item_s))
-        m_sep = re.match(r"^([^：:\n]{2,28})[：:]\s*(.+)$", item_s)
+        m_sep = re.match(r"^([^：:\n]{2,42})[：:]\s*(.+)$", item_s)
         if m_sep:
             rows_html.append(
                 '<div class="wt-ov-row">'
@@ -841,7 +867,7 @@ def _render_and_validate_bio_meaning(
         else:
             meaning_tag = "核心意义"
         rules_out = str(raw_bio.get("rules_out") or raw_bio.get("excludes") or "").strip()
-        rules_tag = str(raw_bio.get("rules_out_label") or "排除假设").strip()[:10] or "排除假设"
+        rules_tag = str(raw_bio.get("rules_out_label") or "排除干扰").strip()[:10] or "排除干扰"
         role = str(raw_bio.get("mainline_role") or raw_bio.get("story_role") or "").strip()
 
         if not meaning and not role and not rules_out:
@@ -1026,7 +1052,7 @@ def build_html(
     # 2) 构建单一连续流（合并 nodes + panels）
     unified_nodes = _normalize_unified_nodes(nodes_list, panels_list, groups_list)
 
-    nav_groups: list[str] = ['<span class="review-nav-label">主线</span>']
+    nav_groups: list[str] = ['<span class="review-nav-label">章节</span>']
     stream_cards: list[str] = []
     public_modules: list[dict[str, Any]] = []
     ms_jump_items: list[dict[str, str]] = []
@@ -1177,26 +1203,26 @@ def build_html(
             if next_link:
                 flow_rows.append(
                     '<div class="rv-flow-row">'
-                    '<span class="rv-flow-tag">引出下文</span>'
+                    '<span class="rv-flow-tag">下一步</span>'
                     f'<p class="rv-flow-val">{render_inline_md(next_link)}</p></div>'
                 )
             if flow_rows:
                 body_parts.append(f'<div class="rv-flow-strip">{"".join(flow_rows)}</div>')
 
             if obs_text:
-                body_parts.append(_render_scannable_evidence(obs_text, "核心发现", "展开完整数据明细", inline_limit=150))
+                body_parts.append(_render_scannable_evidence(obs_text, "核心发现", "详细数据", inline_limit=150))
 
             reading = str(st.get("reading", "")).strip()
             caution = str(st.get("caution", "")).strip()
             if reading:
                 leak_check_pool.append((f"step:{sid}:reading", reading))
                 if len(reading) > 180 or ("①" in reading and "②" in reading):
-                    body_parts.append(_render_scannable_evidence(reading, "延伸读图", "展开延伸读图说明", inline_limit=160))
+                    body_parts.append(_render_scannable_evidence(reading, "延伸读图", "详细读图", inline_limit=160))
                 else:
                     body_parts.append(render_paragraphs(reading))
             if caution:
                 leak_check_pool.append((f"step:{sid}:caution", caution))
-                body_parts.append(_render_caution_block(caution, label="结果局限"))
+                body_parts.append(_render_caution_block(caution, label="局限与注意"))
 
             draft_code = ""
             if st.get("draft_image"):
@@ -1208,7 +1234,7 @@ def build_html(
                 body_parts.append(
                     f'<details class="source-drawer"><summary>'
                     f'<span class="rv-code-badge rv-code-p-pre" data-plot-code="{html.escape(draft_code)}">{html.escape(draft_code)}</span>'
-                    f'初版图对照</summary>'
+                    f'初版图</summary>'
                     f'<div class="source-drawer-body"><figure class="am-figure">'
                     f'<img src="{d_uri}" width="{d_w}" height="{d_h}" alt="{html.escape(draft_code + " · 初版图")}">{d_cap}'
                     f'</figure></div></details>'
@@ -1223,7 +1249,7 @@ def build_html(
                 else:
                     m_inner = html.escape(mnote)
                 body_parts.append(
-                    f'<details class="source-drawer"><summary>方法与口径</summary>'
+                    f'<details class="source-drawer"><summary>分析方法</summary>'
                     f'<div class="source-drawer-body">{m_inner}</div></details>'
                 )
 
@@ -1251,7 +1277,7 @@ def build_html(
                     "title": st["title"],
                 })
             elif role == "gap_bridge":
-                role_badge_html = '<span class="rv-role-badge rv-role-bridge" aria-label="替代证据">替代证据</span>'
+                role_badge_html = '<span class="rv-role-badge rv-role-bridge" aria-label="补充证据">补充证据</span>'
             else:
                 role_badge_html = '<span class="rv-role-badge rv-role-process" aria-label="过程图">过程图</span>'
             if kind in ("wetlab", "gap_bridge"):
@@ -1341,6 +1367,25 @@ def build_html(
     if bio_errors:
         raise ValueError("生物学意义与主线作用门禁未通过：\n  - " + "\n  - ".join(bio_errors))
 
+    # 2d) 翻译腔与 AI 味面板文案检查提醒
+    smell_pool: list[tuple[str, str]] = [
+        ("ui:title", str(ui.get("title", "")).strip()),
+        ("ui:subtitle", str(ui.get("subtitle", "")).strip()),
+    ]
+    sub_txt = str(ui.get("subtitle", "")).strip()
+    if sub_txt and (len(sub_txt) > 36 or "->" in sub_txt):
+        print(
+            f"WARN: ui.subtitle 偏长或含箭头堆砌（{len(sub_txt)} 字），建议写 20 字左右的日常科研一句话说明",
+            file=sys.stderr,
+        )
+    for nd in unified_nodes:
+        smell_pool.append((f"node:{nd['node_id']}:nav_label", str(nd.get("nav_label", "")).strip()))
+        smell_pool.append((f"node:{nd['node_id']}:title", str(nd.get("title", "")).strip()))
+        for st in nd.get("steps") or []:
+            smell_pool.append((f"step:{st['step_id']}:title", str(st.get("title", "")).strip()))
+    smell_pool.extend(leak_check_pool)
+    _check_ai_copy_smells(smell_pool)
+
     # 总览横幅（置顶于连续流开头：倒金字塔导语 + 按需折叠背景 + 双列路线表）
     ov = ui.get("overview") or {}
     ov_html = _render_overview_banner(
@@ -1370,8 +1415,8 @@ def build_html(
         },
         "references": ref_public,
         "ui": {
-            "follow_label": str(ui.get("follow_label", "当前图卡")),
-            "no_match": str(ui.get("no_match", "无对应文献图（本课题新增）")),
+            "follow_label": str(ui.get("follow_label", "当前看")),
+            "no_match": str(ui.get("no_match", "本课题新增，无对应文献")),
         },
     }
     validate_public_config(public_cfg)
@@ -1491,13 +1536,13 @@ def build_html(
       <h2 class="review-column-title">{html.escape(str(ui.get("right_title", "文献与教程")))}</h2>
       <div class="review-right">
         <div class="review-reference-controls">
-          <p id="review-follow" class="review-follow">{html.escape(str(ui.get("follow_label", "当前图卡")))}</p>
+          <p id="review-follow" class="review-follow">{html.escape(str(ui.get("follow_label", "当前看")))}</p>
           <div id="review-tutorial-card" class="wt-tutorial-card" data-mode="full" hidden>
             <div class="wt-tutorial-card-head">
               <span class="wt-tutorial-card-kicker">参考教程</span>
               <span class="wt-tutorial-card-chapter"></span>
               <span class="wt-tutorial-card-toolkit" hidden></span>
-              <button type="button" class="wt-tutorial-jump-btn" hidden>回到对应步骤</button>
+              <button type="button" class="wt-tutorial-jump-btn" hidden>回到该图</button>
             </div>
             <div class="wt-tutorial-card-title"></div>
             <div class="wt-tutorial-card-why"></div>
@@ -1506,12 +1551,12 @@ def build_html(
             <div class="wt-tutorial-card-chain"></div>
             <div class="wt-tutorial-card-tip"></div>
           </div>
-          <div id="review-ref-divider" class="review-ref-divider"><span>对应文献原图</span></div>
+          <div id="review-ref-divider" class="review-ref-divider"><span>文献原图</span></div>
           <div id="review-reference-tabs" class="review-reference-tabs"></div>
           <p id="review-reference-focus" class="review-reference-focus"></p>
         </div>
         <div id="review-reference-scroll" class="review-scroll review-reference-scroll">
-          <div id="review-empty" class="review-empty" hidden>{html.escape(str(ui.get("no_match", "无对应文献图（本课题新增）")))}</div>
+          <div id="review-empty" class="review-empty" hidden>{html.escape(str(ui.get("no_match", "本课题新增，无对应文献")))}</div>
         </div>
       </div>
     </section>
@@ -1549,15 +1594,15 @@ def scaffold_init(target_dir: Path) -> None:
     sample = {
         "ui": {
             "title": "课题审阅页（示例）",
-            "subtitle": "按主线串联过程图与正图，右侧同步对照文献原图",
+            "subtitle": "按章节串联过程图与正图，右侧同步对照文献原图",
             "left_title": "课题分析",
             "right_title": "文献与教程",
-            "follow_label": "当前图卡",
-            "no_match": "无对应文献图（本课题新增）",
+            "follow_label": "当前看",
+            "no_match": "本课题新增，无对应文献",
             "close_label": "关闭",
             "overview": {
-                "summary": "当前节点进度总览",
-                "items": ["节点 1（待确认）：替换真实图片后，按 card_role 区分正图（manuscript）与过程图（process）"]
+                "summary": "当前章节进度总览",
+                "items": ["第 1 部分（待确认）：替换真实图片后，按 card_role 区分正图（manuscript）与过程图（process）"]
             },
             "final_message": "以上为当前全部内容。"
         },
@@ -1565,13 +1610,13 @@ def scaffold_init(target_dir: Path) -> None:
         "nodes": [
             {
                 "node_id": "M1",
-                "nav_label": "节点 1 · 全景筛选",
-                "title": "节点 1：从全大类细胞锁定目标亚群",
+                "nav_label": "第 1 部分：全大类初筛",
+                "title": "第 1 部分：从全大类细胞找出目标亚群",
                 "status": "draft",
                 "why_this_tool": "采用与核心骨架文献一致的常规分析包完成全大类客观排序",
-                "tutorial_roadmap": ["全大类质量与分布核查", "全大类统一口径排序（入正图）"],
+                "tutorial_roadmap": ["全大类质量与分布核查", "全大类统一标准排序（入正图）"],
                 "tutorial_links": [],
-                "workflow_chain": "全大类对象 → 统一层级指标计算 → 目标亚群锁定",
+                "workflow_chain": "全大类对象 → 统一层级指标计算 → 确定目标亚群",
                 "community_tip": "可对照分析包官方入门教程核查默认参数",
                 "steps": [
                     {
@@ -1589,28 +1634,28 @@ def scaffold_init(target_dir: Path) -> None:
                         "observation": "全部主要细胞谱系均有稳定覆盖，可进入下一步统一度量",
                         "key_metrics": [
                             {"label": "覆盖谱系", "value": "全一级大类", "note": "无缺失组别"},
-                            {"label": "统计层级", "value": "同级可比", "note": "统一分母口径"},
+                            {"label": "统计层级", "value": "同级可比", "note": "统一分母标准"},
                         ],
                         "bio_meaning": {
                             "meaning": "确认各病理阶段所有一级细胞大类都被稳定采到，证明后续差异来自真实组织重塑而非细胞采样失衡。",
                             "mainline_role": "为紧随其后的图2全大类客观排序确立公平基线；若缺少这一步，图2的富集结论容易被审稿人质疑为采样偏差。",
                         },
                         "next_link": "进入图2 输出全大类无偏排序图",
-                        "method_note": "在此写面向读者的样本量、统计单位与分母口径",
+                        "method_note": "在此写面向读者的样本量、统计单位与分母计算方式",
                         "matches": []
                     },
                     {
                         "step_id": "panel-P2",
                         "code": "图2",
                         "step_no": "步骤 1.2",
-                        "title": "全大类同层级客观排序锁定目标亚群",
+                        "title": "全大类同层级客观排序找出目标亚群",
                         "tutorial_chapter": "教程第 2 节",
                         "tutorial_step_idx": 1,
                         "card_role": "manuscript",
                         "is_manuscript_fig": True,
                         "figure_id": "Fig. 1A",
                         "ppt_content": "全大类细胞在统一量纲下随疾病进展的变化幅度排序",
-                        "ppt_takeaway": "无偏锁定目标主群为变化最显著的核心研究对象",
+                        "ppt_takeaway": "无偏确定目标主群为变化最显著的核心研究对象",
                         "what_to_check": "在同一生物学层级和同一统计量纲下比较全部候选主群的变化幅度",
                         "observation": "目标主群排序居首且与其余同级主群区分清晰",
                         "key_metrics": [
@@ -1621,12 +1666,12 @@ def scaffold_init(target_dir: Path) -> None:
                             "meaning_label": "筛选定位",
                             "meaning": "无偏同层级排序证明疾病微环境重塑高度聚焦于目标主群，而非全谱系细胞均匀漂移。",
                             "rules_out": "排除先入为主挑选热门细胞群的主观偏倚，且与同层级其余大类形成清晰落差。",
-                            "mainline_role": "承接图1的均衡采样基线，正式锁定全篇主角，为节点2拆解其内部功能亚群分化与上游信号提供不可跳过的立项锚点。",
+                            "mainline_role": "承接图1的均衡采样基线，正式确定全篇主角，为第 2 部分拆解其内部功能亚群分化与上游信号提供研究起点。",
                         },
-                        "next_link": "沿核心文献 Fig. 1A→1F 纵向链进入下一节点的亚群细化",
+                        "next_link": "沿核心文献 Fig. 1A→1F 纵向链进入第 2 部分的亚群细化",
                         "reading": "**图上能看到什么：** 目标主群在全集比较中具有最清晰的正向富集。",
                         "caution": "",
-                        "method_note": "在此写面向读者的统计检验与多重检验校正口径",
+                        "method_note": "在此写面向读者的统计检验与多重检验校正方式",
                         "matches": []
                     }
                 ]
