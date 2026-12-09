@@ -391,6 +391,18 @@
       "kind": "doc_guard",
       "target_file": "references/02-biocode-and-walkthrough.md",
       "must_contain_all": ["物理/时间错位统计拼接", "生物学背景", "快照以备随时回退"]
+    },
+    {
+      "id": "RC19",
+      "title": "每张图卡默认强制通用 2+1「核心意义与主线作用」并拦截浅层复述",
+      "category": "bio_meaning_depth",
+      "kind": "bio_meaning_depth_guard"
+    },
+    {
+      "id": "RC20",
+      "title": "三层渐进式披露自动化解总览文字墙、行内①②③高密度数据堆叠与长结果局限",
+      "category": "progressive_disclosure",
+      "kind": "progressive_disclosure_guard"
     }
   ]
 }

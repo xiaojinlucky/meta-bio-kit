@@ -58,11 +58,19 @@ BACKEND_LEAK_PATTERNS = [
     (re.compile(r"\b(?:canonical_fn|code_snippet|source_method)\b"), "内部配置字段名"),
 ]
 
-BASE_THEME_CSS = """/* Standalone base theme tokens (zero external runtime dependency) */
+# 拦截仅复述“画了什么图”却没有核心意义与主线作用的浅层 bio_meaning
+SHALLOW_BIO_MEANING_RX = re.compile(
+    r"^(?:本图|该图|此图)?(?:主要)?(?:展示|显示|绘制|画出|列出|汇总|呈现|对比)了?.{0,42}(?:热图|点图|散点图|气泡图|箱线图|柱状图|小提琴图|UMAP|拟时序|分布图|森林图|条形图|折线图|表达差异|表达分布)(?:[，,；;。.]?(?:颜色越[红深浅高]|点越大|横轴为|纵轴为|用于后续分析|供后续参考).{0,40})?[。.]?$"
+)
+CIRCLED_NUM_RX = re.compile(r"[①②③④⑤⑥⑦⑧⑨⑩]")
+CIRCLED_SPLIT_RX = re.compile(r"(?=[①②③④⑤⑥⑦⑧⑨⑩])")
+PAREN_NUM_SPLIT_RX = re.compile(r"(?:^|(?<=[；;。:\s]))(?=[（(][1-9][）)])")
+
+BASE_THEME_CSS = """/* Standalone base theme tokens (blueprint drafting default; zero external runtime dependency) */
 :root{
-  --ink:#24231f;--ink-2:#5c564b;--ink-3:#8b8579;
-  --paper:#fffdf8;--bg:#f5f2e9;--fill:#f0ece0;--line-2:#d4cebf;
-  --accent:#1d5fbf;--accent-bg:#e4ecf8;--warn:#b7791f;--warn-bg:#fff5e0;
+  --ink:#1b2430;--ink-2:#4b5563;--ink-3:#7b8494;
+  --paper:#ffffff;--bg:#f6f8fb;--fill:#eef2f7;--line-2:#d6dae1;
+  --accent:#1d5fbf;--accent-bg:#e8f0fc;--warn:#b7791f;--warn-bg:#fff5e0;
   --font-sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
   --am-scale:1;
 }
@@ -73,7 +81,7 @@ html[data-mode="dark"]{
 }
 *{box-sizing:border-box}
 body{margin:0;color:var(--ink);background:var(--bg);font-family:var(--font-sans)}
-.am-panel{border:1px solid var(--line-2);border-radius:10px;background:var(--paper);overflow:hidden}
+.am-panel{border:1px solid var(--line-2);border-radius:2px;background:var(--paper);overflow:hidden}
 .am-panel-head{display:flex;align-items:center;border-bottom:1px solid var(--line-2);background:var(--paper)}
 .am-panel-head h2{margin:0;color:var(--ink)}
 .am-panel-body{padding:12px 16px 14px}
@@ -171,7 +179,7 @@ def load_am_shell(title: str, subtitle: str, am_script: Path) -> dict[str, Any]:
     seed_lines = [
         "---",
         "template: doc",
-        "theme: paper",
+        "theme: blueprint",
         f'title: "{safe_title}"',
     ]
     if safe_sub:
@@ -433,6 +441,10 @@ def _normalize_unified_nodes(
                     step["ppt_content"] = linked["ppt_content"]
                 if linked.get("ppt_takeaway") and not step.get("ppt_takeaway"):
                     step["ppt_takeaway"] = linked["ppt_takeaway"]
+                if linked.get("bio_meaning") and not step.get("bio_meaning"):
+                    step["bio_meaning"] = linked["bio_meaning"]
+                if linked.get("key_metrics") and not step.get("key_metrics"):
+                    step["key_metrics"] = linked["key_metrics"]
                 p_methods = str(linked.get("analysis_methods", "")).strip()
                 s_methods = str(step.get("analysis_methods") or step.get("method_note") or "").strip()
                 if p_methods and s_methods and p_methods != s_methods:
@@ -498,6 +510,8 @@ def _normalize_unified_nodes(
                     "caution": p.get("caution", ""),
                     "ppt_content": p.get("ppt_content", ""),
                     "ppt_takeaway": p.get("ppt_takeaway", ""),
+                    "bio_meaning": p.get("bio_meaning", ""),
+                    "key_metrics": p.get("key_metrics", []),
                     "method_note": p.get("analysis_methods", ""),
                     "matches": p.get("matches", []),
                     "alias_ids": [],
@@ -531,6 +545,8 @@ def _normalize_unified_nodes(
                     "caution": p.get("caution", ""),
                     "ppt_content": p.get("ppt_content", ""),
                     "ppt_takeaway": p.get("ppt_takeaway", ""),
+                    "bio_meaning": p.get("bio_meaning", ""),
+                    "key_metrics": p.get("key_metrics", []),
                     "method_note": p.get("analysis_methods", ""),
                     "matches": p.get("matches", []),
                     "alias_ids": [],
@@ -546,6 +562,376 @@ def _normalize_unified_nodes(
     return unified_nodes
 
 
+def _split_numbered_items(text: str) -> tuple[str, list[str]]:
+    """信息映射（Information Mapping）自动切分：把段落内塞入的 ①②③ / (1)(2) / 换行要点拆成导语与结构化列表。"""
+    s = (text or "").strip()
+    if not s:
+        return "", []
+    if "①" in s and "②" in s:
+        parts = [p.strip() for p in CIRCLED_SPLIT_RX.split(s) if p.strip()]
+        lead = ""
+        items: list[str] = []
+        for p in parts:
+            if CIRCLED_NUM_RX.match(p):
+                cleaned = re.sub(r"^[①②③④⑤⑥⑦⑧⑨⑩]\s*", "", p).strip().rstrip("；;")
+                if cleaned:
+                    items.append(cleaned)
+            else:
+                lead = (lead + " " + p).strip() if lead else p
+        lead = lead.rstrip("：:；;")
+        if len(items) >= 2:
+            return lead, items
+    lines = [ln.strip() for ln in s.splitlines() if ln.strip()]
+    if len(lines) >= 2 and sum(1 for ln in lines if re.match(r"^[-•*]\s+", ln)) >= 2:
+        lead_parts: list[str] = []
+        items = []
+        for ln in lines:
+            if re.match(r"^[-•*]\s+", ln):
+                items.append(re.sub(r"^[-•*]\s+", "", ln).strip())
+            elif not items:
+                lead_parts.append(ln)
+            else:
+                items[-1] += " " + ln
+        return " ".join(lead_parts).rstrip("：:"), items
+    if re.search(r"[（(]1[）)]", s) and re.search(r"[（(]2[）)]", s):
+        parts = [p.strip() for p in PAREN_NUM_SPLIT_RX.split(s) if p.strip()]
+        lead = ""
+        items = []
+        for p in parts:
+            if re.match(r"^[（(][1-9][）)]", p):
+                cleaned = re.sub(r"^[（(][1-9][）)]\s*", "", p).strip().rstrip("；;")
+                if cleaned:
+                    items.append(cleaned)
+            else:
+                lead = (lead + " " + p).strip() if lead else p
+        lead = lead.rstrip("：:；;")
+        if len(items) >= 2:
+            return lead, items
+    return s, []
+
+
+def _extract_lead_sentence(text: str, max_len: int = 95) -> tuple[str, str]:
+    """倒金字塔（Inverted Pyramid）提取首句导语与其余详述，防止首屏出现长文字墙。"""
+    s = re.sub(r"\s+", " ", (text or "").strip())
+    if len(s) <= max_len:
+        return s, ""
+    for idx in range(18, min(len(s), max_len + 40)):
+        if s[idx] == "。" and idx < len(s) - 6:
+            return s[: idx + 1].strip(), s[idx + 1 :].strip()
+    for idx in range(18, min(len(s), max_len + 20)):
+        if s[idx] in "；;：:" and idx < len(s) - 10:
+            lead = s[:idx].strip()
+            rem = s[idx + 1 :].strip()
+            return (lead + "。" if not lead.endswith(("。", ".", "！", "？")) else lead), rem
+    cut = max_len
+    for idx in range(max_len, max(30, max_len - 25), -1):
+        if s[idx] in "，,；; ":
+            cut = idx
+            break
+    return s[:cut].rstrip("，,；; ") + "…", s
+
+
+def _render_scan_list(items: list[str]) -> str:
+    lis = "".join(f"<li>{render_inline_md(it)}</li>" for it in items if it.strip())
+    return f'<ul class="rv-scan-list">{lis}</ul>' if lis else ""
+
+
+def _render_key_metrics_strip(
+    raw_metrics: Any,
+    sid: str,
+    leak_check_pool: list[tuple[str, str]],
+) -> tuple[str, list[dict[str, str]]]:
+    """渲染紧凑关键指标条（把高密度数字从散文中剥离为 tabular-nums 结构化卡片）。"""
+    if not isinstance(raw_metrics, list) or not raw_metrics:
+        return "", []
+    cells: list[str] = []
+    pub_metrics: list[dict[str, str]] = []
+    for idx, item in enumerate(raw_metrics):
+        label = ""
+        value = ""
+        note = ""
+        if isinstance(item, dict):
+            label = str(item.get("label") or item.get("name") or "").strip()
+            value = str(item.get("value") or item.get("val") or "").strip()
+            note = str(item.get("note") or item.get("sub") or "").strip()
+        elif isinstance(item, str) and (":" in item or "：" in item):
+            sep = "：" if "：" in item else ":"
+            k, v = item.split(sep, 1)
+            label, value = k.strip(), v.strip()
+        if not label or not value:
+            continue
+        leak_check_pool.append((f"step:{sid}:key_metrics[{idx}]:label", label))
+        leak_check_pool.append((f"step:{sid}:key_metrics[{idx}]:value", value))
+        if note:
+            leak_check_pool.append((f"step:{sid}:key_metrics[{idx}]:note", note))
+        pub_metrics.append({"label": label, "value": value, **({"note": note} if note else {})})
+        note_html = f'<span class="rv-kv-note">{html.escape(note)}</span>' if note else ""
+        cells.append(
+            '<div class="rv-kv-cell">'
+            f'<span class="rv-kv-label">{html.escape(label)}</span>'
+            f'<span class="rv-kv-val">{html.escape(value)}</span>'
+            f'{note_html}</div>'
+        )
+    if not cells:
+        return "", []
+    return f'<div class="rv-kv-strip" aria-label="关键量化指标">{"".join(cells)}</div>', pub_metrics
+
+
+def _render_scannable_evidence(
+    text: str,
+    label: str,
+    drawer_title: str,
+    inline_limit: int = 150,
+    extra_drawer_cls: str = "",
+) -> str:
+    """渐进式披露（Progressive Disclosure）：短结论直出，高密度多条数值自动切条并折进按需抽屉。"""
+    s = (text or "").strip()
+    if not s:
+        return ""
+    lead, items = _split_numbered_items(s)
+    if len(items) >= 2:
+        lead_html = (
+            f'<p class="rv-ev-lead"><strong>{html.escape(label)}：</strong>{render_inline_md(lead)}</p>'
+            if lead
+            else f'<p class="rv-ev-lead"><strong>{html.escape(label)}：</strong>{render_inline_md(items[0])}</p>'
+        )
+        summary_txt = f"{drawer_title}（共 {len(items)} 项）"
+        cls_attr = f"rv-detail-drawer {extra_drawer_cls}".strip()
+        return (
+            f'<div class="rv-evidence-block">{lead_html}'
+            f'<details class="{cls_attr}"><summary>{html.escape(summary_txt)}</summary>'
+            f'<div class="rv-detail-body">{_render_scan_list(items)}</div></details></div>'
+        )
+    if len(s) > inline_limit:
+        short_lead, rem = _extract_lead_sentence(s, max_len=105)
+        if rem:
+            clauses = [c.strip().rstrip("；;") for c in re.split(r"[；;\n]+", rem) if c.strip()]
+            detail_inner = _render_scan_list(clauses) if len(clauses) >= 2 else f"<p>{render_inline_md(rem)}</p>"
+            cls_attr = f"rv-detail-drawer {extra_drawer_cls}".strip()
+            return (
+                f'<div class="rv-evidence-block">'
+                f'<p class="rv-ev-lead"><strong>{html.escape(label)}：</strong>{render_inline_md(short_lead)}</p>'
+                f'<details class="{cls_attr}"><summary>{html.escape(drawer_title)}</summary>'
+                f'<div class="rv-detail-body">{detail_inner}</div></details></div>'
+            )
+    return f'<p class="wt-field"><strong>{html.escape(label)}：</strong>{render_inline_md(s)}</p>'
+
+
+def _render_caution_block(caution: str, label: str = "结果局限") -> str:
+    """边界说明渐进式披露：简短边界单行轻提示，多条详述自动分条折进平静抽屉避免防御文字墙。"""
+    s = re.sub(r"^(?:边界披露|结果局限|证据边界)\s*[：:]\s*", "", (caution or "").strip())
+    if not s:
+        return ""
+    lead, items = _split_numbered_items(s)
+    if len(items) >= 2:
+        preview = items[0] if len(items[0]) <= 34 else items[0][:32].rstrip("，,；; ") + "…"
+        lead_p = f'<p class="rv-detail-lead">{render_inline_md(lead)}</p>' if lead else ""
+        return (
+            f'<details class="rv-detail-drawer rv-detail-caution">'
+            f'<summary>{html.escape(label)}（共 {len(items)} 条：{html.escape(preview)}）</summary>'
+            f'<div class="rv-detail-body">{lead_p}{_render_scan_list(items)}</div></details>'
+        )
+    if len(s) > 75:
+        preview = s[:36].rstrip("，,；; ") + "…"
+        clauses = [c.strip().rstrip("；;") for c in re.split(r"[；;\n]+", s) if c.strip()]
+        inner = _render_scan_list(clauses) if len(clauses) >= 2 else f"<p>{render_inline_md(s)}</p>"
+        return (
+            f'<details class="rv-detail-drawer rv-detail-caution">'
+            f'<summary>{html.escape(label)}：{html.escape(preview)}</summary>'
+            f'<div class="rv-detail-body">{inner}</div></details>'
+        )
+    return f'<p class="rv-caution-inline"><strong>{html.escape(label)}：</strong>{render_inline_md(s)}</p>'
+
+
+def _render_overview_banner(
+    ov: dict[str, Any],
+    step_count: int,
+    ms_count: int,
+    process_count: int,
+    ref_count: int,
+    leak_check_pool: list[tuple[str, str]],
+) -> str:
+    """结构化总览横幅：禁止长段整块加粗，采用倒金字塔导语 + 按需背景抽屉 + 双列路线清单。"""
+    summary = str(ov.get("summary", "")).strip()
+    if not summary:
+        return ""
+    leak_check_pool.append(("ui:overview:summary", summary))
+    if len(summary) > 120:
+        print(
+            f"WARN: ui.overview.summary 长度为 {len(summary)} 字（建议 <= 80 字一句话导语，其余已自动折叠至背景抽屉）",
+            file=sys.stderr,
+        )
+    lead_title, extra_bg = _extract_lead_sentence(summary, max_len=95)
+    bg_drawer = ""
+    if extra_bg:
+        clauses = [c.strip().rstrip("；;") for c in re.split(r"[；;\n]+", extra_bg) if c.strip()]
+        bg_inner = _render_scan_list(clauses) if len(clauses) >= 2 else f"<p>{render_inline_md(extra_bg)}</p>"
+        bg_drawer = (
+            '<details class="rv-detail-drawer wt-overview-more">'
+            '<summary>展开课题背景与全流程口径</summary>'
+            f'<div class="rv-detail-body">{bg_inner}</div></details>'
+        )
+
+    ov_items_raw = ov.get("items") or []
+    rows_html: list[str] = []
+    for i, x in enumerate(ov_items_raw):
+        item_s = str(x).strip()
+        if not item_s:
+            continue
+        leak_check_pool.append((f"ui:overview:item_{i}", item_s))
+        m_sep = re.match(r"^([^：:\n]{2,28})[：:]\s*(.+)$", item_s)
+        if m_sep:
+            rows_html.append(
+                '<div class="wt-ov-row">'
+                f'<span class="wt-ov-label">{html.escape(m_sep.group(1).strip())}</span>'
+                f'<span class="wt-ov-desc">{render_inline_md(m_sep.group(2).strip())}</span></div>'
+            )
+        else:
+            rows_html.append(
+                f'<div class="wt-ov-row wt-ov-row-plain"><span class="wt-ov-desc">{render_inline_md(item_s)}</span></div>'
+            )
+    list_html = f'<div class="wt-overview-list">{"".join(rows_html)}</div>' if rows_html else ""
+
+    ref_range = f"参考1–参考{ref_count}" if ref_count > 1 else ("参考1" if ref_count == 1 else "无文献图")
+    plot_range = f"图1–图{step_count}" if step_count > 1 else "图1"
+    legend_html = (
+        f'<div class="wt-overview-legend">'
+        f'<span><span class="rv-code-badge rv-code-p">{plot_range}</span> 全部图卡（{step_count}）</span>'
+        f'<span><span class="rv-ms-badge">正图 × {ms_count}</span></span>'
+        f'<span><span class="rv-role-badge rv-role-process">过程图 × {process_count}</span></span>'
+        f'<span><span class="rv-code-badge rv-code-r">{ref_range}</span> 文献原图</span>'
+        f'</div>'
+    )
+    return (
+        '<div class="wt-overview-banner">'
+        f'<div class="wt-overview-title">{html.escape(lead_title)}</div>'
+        f'{bg_drawer}{list_html}{legend_html}</div>'
+    )
+
+
+def _render_and_validate_bio_meaning(
+    raw_bio: Any,
+    pcode: str,
+    sid: str,
+    observation: str,
+    ppt_takeaway: str,
+    allow_missing_bio: bool,
+    leak_check_pool: list[tuple[str, str]],
+    bio_errors: list[str],
+) -> tuple[str, Any]:
+    """通用 2+1 科学论证模型（Toulmin CER / eLife Assessment）：核心意义 + 主线作用（必填）+ 可选排除假设。"""
+    def _norm_cmp(s: str) -> str:
+        return re.sub(r"[\s，,。.;；:：!！?？]+", "", s)
+
+    if isinstance(raw_bio, dict):
+        has_universal_key = any(str(raw_bio.get(k) or "").strip() for k in ("meaning", "significance", "takeaway"))
+        meaning = str(
+            raw_bio.get("meaning")
+            or raw_bio.get("significance")
+            or raw_bio.get("takeaway")
+            or raw_bio.get("mechanism")
+            or raw_bio.get("biology")
+            or ""
+        ).strip()
+        custom_label = str(raw_bio.get("meaning_label") or "").strip()
+        if custom_label:
+            meaning_tag = custom_label[:10]
+        elif not has_universal_key and str(raw_bio.get("mechanism") or raw_bio.get("biology") or "").strip():
+            meaning_tag = "生物学机制"
+        else:
+            meaning_tag = "核心意义"
+        rules_out = str(raw_bio.get("rules_out") or raw_bio.get("excludes") or "").strip()
+        rules_tag = str(raw_bio.get("rules_out_label") or "排除假设").strip()[:10] or "排除假设"
+        role = str(raw_bio.get("mainline_role") or raw_bio.get("story_role") or "").strip()
+
+        if not meaning and not role and not rules_out:
+            if not allow_missing_bio:
+                bio_errors.append(
+                    f"MISSING_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning 为空（请填写 meaning「核心意义」与 mainline_role「主线作用」）"
+                )
+            return "", ""
+        if not allow_missing_bio:
+            if len(meaning) < 15:
+                bio_errors.append(
+                    f"INCOMPLETE_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning.meaning 缺失或过短（{len(meaning)} 字，需 >= 15 字用人话写清核心科学判断或结论意义）"
+                )
+            if len(role) < 15:
+                bio_errors.append(
+                    f"INCOMPLETE_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning.mainline_role 缺失或过短（{len(role)} 字，需 >= 15 字写清承接哪张图、推进哪一步或删掉会断在哪）"
+                )
+            if rules_out and len(rules_out) < 8:
+                bio_errors.append(
+                    f"INCOMPLETE_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning.rules_out 过短（{len(rules_out)} 字，若该图不涉及排除替代假设可直接省略该字段）"
+                )
+            if meaning and SHALLOW_BIO_MEANING_RX.match(re.sub(r"\s+", "", meaning)):
+                bio_errors.append(
+                    f"SHALLOW_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning.meaning 仅复述图表形式而非科学判断 -> {meaning!r}"
+                )
+            if meaning and observation and _norm_cmp(meaning) == _norm_cmp(observation):
+                bio_errors.append(
+                    f"SHALLOW_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning.meaning 与 observation 逐字重复，请提炼科学意义而非照抄数据现象"
+                )
+        rows_html: list[str] = []
+        pub_obj: dict[str, str] = {}
+        for tag, key_name, val in [
+            (meaning_tag, "meaning", meaning),
+            ("主线作用", "mainline_role", role),
+            (rules_tag, "rules_out", rules_out),
+        ]:
+            if val:
+                pub_obj[key_name] = val
+                leak_check_pool.append((f"step:{sid}:bio_meaning.{key_name}", val))
+                rows_html.append(
+                    f'<div class="rv-bio-row" data-bio-part="{key_name}">'
+                    f'<span class="rv-bio-tag">{html.escape(tag)}</span>'
+                    f'<span class="rv-bio-val">{render_inline_md(val).replace(chr(10), "<br>")}</span></div>'
+                )
+        if custom_label:
+            pub_obj["meaning_label"] = meaning_tag
+        if not rows_html:
+            return "", ""
+        return (
+            '<div class="rv-bio-box" data-bio-mode="structured">'
+            '<div class="rv-bio-head">核心意义与主线作用</div>'
+            f'{"".join(rows_html)}</div>',
+            pub_obj,
+        )
+
+    bio_str = str(raw_bio or "").strip()
+    if not bio_str:
+        if not allow_missing_bio:
+            bio_errors.append(
+                f"MISSING_BIO_MEANING: {pcode} ({sid}) 缺少「核心意义与主线作用」（bio_meaning）；"
+                "推荐填对象 {meaning, mainline_role}（可选 rules_out）或 >= 30 字说明科学意义与主线作用"
+            )
+        return "", ""
+
+    leak_check_pool.append((f"step:{sid}:bio_meaning", bio_str))
+    if not allow_missing_bio:
+        if len(bio_str) < 30:
+            bio_errors.append(
+                f"SHALLOW_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning 过短（{len(bio_str)} 字，需 >= 30 字同时讲清核心意义与在主线中的作用）"
+            )
+        if SHALLOW_BIO_MEANING_RX.match(re.sub(r"\s+", "", bio_str)):
+            bio_errors.append(
+                f"SHALLOW_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning 仅复述图表形式而非科学判断与主线作用 -> {bio_str!r}"
+            )
+        if observation and _norm_cmp(bio_str) == _norm_cmp(observation):
+            bio_errors.append(
+                f"SHALLOW_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning 与数据现象（observation）逐字重复，请写清核心意义与主线作用"
+            )
+        if ppt_takeaway and _norm_cmp(bio_str) == _norm_cmp(ppt_takeaway):
+            bio_errors.append(
+                f"SHALLOW_BIO_MEANING: {pcode} ({sid}) 的 bio_meaning 照搬了一句话图片意义，请展开核心判断与承上启下的主线作用"
+            )
+    return (
+        '<div class="rv-bio-box" data-bio-mode="text">'
+        '<div class="rv-bio-head">核心意义与主线作用</div>'
+        f'<p>{render_inline_md(bio_str).replace(chr(10), "<br>")}</p></div>',
+        bio_str,
+    )
+
+
 def build_html(
     cfg: dict[str, Any],
     base_dir: Path,
@@ -555,6 +941,7 @@ def build_html(
     shell: str = "auto",
     am_script: Path | None = None,
     allow_all_manuscript: bool = False,
+    allow_missing_bio: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     ui = cfg.get("ui") or {}
     refs_list = cfg.get("references") or []
@@ -646,6 +1033,7 @@ def build_html(
     used_plot_codes: set[str] = set()
     auto_p_idx = 1
     step_count = 0
+    bio_errors: list[str] = []
 
     for nd in unified_nodes:
         mid = nd["node_id"]
@@ -730,32 +1118,85 @@ def build_html(
                 else ""
             )
 
-            # 组装卡片主体内容（组会汇报三段 + 主图 + 解读/局限 + 可选初版图 + 方法折叠区）
+            # 组装卡片主体内容（三层渐进式披露：第1层 图件优先 + 核心意义与主线作用 + 可选关键指标；第2层 分析目的/引出下文脉络 + 核心发现导语；第3层 数据明细/局限/初版/方法折叠抽屉）
             body_parts: list[str] = []
-            for lbl, key in [("分析目的", "what_to_check"), ("核心发现", "observation"), ("引出下文", "next_link")]:
-                val = str(st.get(key, "")).strip()
-                if val:
-                    leak_check_pool.append((f"step:{sid}:{key}", val))
-                    body_parts.append(f'<p class="wt-field"><strong>{lbl}：</strong>{render_inline_md(val)}</p>')
+            what_check = str(st.get("what_to_check", "")).strip()
+            obs_text = str(st.get("observation", "")).strip()
+            next_link = str(st.get("next_link", "")).strip()
+            if what_check:
+                leak_check_pool.append((f"step:{sid}:what_to_check", what_check))
+                if len(what_check) > 140:
+                    print(
+                        f"WARN: {pcode} ({sid}) 的 what_to_check 长度 {len(what_check)} 字（建议 <= 120 字直说分析目的，样本数与配色参数放入 method_note）",
+                        file=sys.stderr,
+                    )
+            if obs_text:
+                leak_check_pool.append((f"step:{sid}:observation", obs_text))
+                if len(obs_text) > 220 and not st.get("key_metrics"):
+                    print(
+                        f"WARN: {pcode} ({sid}) 的 observation 长度 {len(obs_text)} 字（已自动折叠详述，建议将高频数字改写进 key_metrics 条目以减轻阅读疲劳）",
+                        file=sys.stderr,
+                    )
+            if next_link:
+                leak_check_pool.append((f"step:{sid}:next_link", next_link))
 
             if st.get("image"):
                 uri, w, h = encode_image_data_uri((base_dir / st["image"]).resolve(), compress_max_w, quality)
                 fnote = str(st.get("figure_note", "")).strip()
                 leak_check_pool.append((f"step:{sid}:figure_note", fnote))
                 cap_html = f"<figcaption>{html.escape(fnote)}</figcaption>" if fnote else ""
-                alt_txt = f"{pcode} · {fig_id} · {st['title']}" if fig_id else f"{pcode} · {st['title']}"
+                alt_txt = f"{pcode} {fig_id} {st['title']}" if fig_id else f"{pcode} {st['title']}"
                 body_parts.append(
                     f'<figure class="am-figure"><img src="{uri}" width="{w}" height="{h}" alt="{html.escape(alt_txt)}">{cap_html}</figure>'
                 )
+
+            bio_box_html, bio_meaning = _render_and_validate_bio_meaning(
+                st.get("bio_meaning"),
+                pcode=pcode,
+                sid=sid,
+                observation=obs_text,
+                ppt_takeaway=ppt_takeaway,
+                allow_missing_bio=allow_missing_bio,
+                leak_check_pool=leak_check_pool,
+                bio_errors=bio_errors,
+            )
+            if bio_box_html:
+                body_parts.append(bio_box_html)
+
+            kv_strip_html, pub_metrics = _render_key_metrics_strip(st.get("key_metrics"), sid, leak_check_pool)
+            if kv_strip_html:
+                body_parts.append(kv_strip_html)
+
+            flow_rows: list[str] = []
+            if what_check:
+                flow_rows.append(
+                    '<div class="rv-flow-row">'
+                    '<span class="rv-flow-tag">分析目的</span>'
+                    f'<p class="rv-flow-val">{render_inline_md(what_check)}</p></div>'
+                )
+            if next_link:
+                flow_rows.append(
+                    '<div class="rv-flow-row">'
+                    '<span class="rv-flow-tag">引出下文</span>'
+                    f'<p class="rv-flow-val">{render_inline_md(next_link)}</p></div>'
+                )
+            if flow_rows:
+                body_parts.append(f'<div class="rv-flow-strip">{"".join(flow_rows)}</div>')
+
+            if obs_text:
+                body_parts.append(_render_scannable_evidence(obs_text, "核心发现", "展开完整数据明细", inline_limit=150))
 
             reading = str(st.get("reading", "")).strip()
             caution = str(st.get("caution", "")).strip()
             if reading:
                 leak_check_pool.append((f"step:{sid}:reading", reading))
-                body_parts.append(render_paragraphs(reading))
+                if len(reading) > 180 or ("①" in reading and "②" in reading):
+                    body_parts.append(_render_scannable_evidence(reading, "延伸读图", "展开延伸读图说明", inline_limit=160))
+                else:
+                    body_parts.append(render_paragraphs(reading))
             if caution:
                 leak_check_pool.append((f"step:{sid}:caution", caution))
-                body_parts.append(f"<p><strong>结果局限：</strong>{render_inline_md(caution)}</p>")
+                body_parts.append(_render_caution_block(caution, label="结果局限"))
 
             draft_code = ""
             if st.get("draft_image"):
@@ -776,9 +1217,14 @@ def build_html(
             mnote = str(st.get("method_note") or st.get("analysis_methods") or "").strip()
             leak_check_pool.append((f"step:{sid}:method_note", mnote))
             if mnote:
+                m_lead, m_items = _split_numbered_items(mnote)
+                if len(m_items) >= 2:
+                    m_inner = (f"<p>{render_inline_md(m_lead)}</p>" if m_lead else "") + _render_scan_list(m_items)
+                else:
+                    m_inner = html.escape(mnote)
                 body_parts.append(
                     f'<details class="source-drawer"><summary>方法与口径</summary>'
-                    f'<div class="source-drawer-body">{html.escape(mnote)}</div></details>'
+                    f'<div class="source-drawer-body">{m_inner}</div></details>'
                 )
 
             # 正图与过程图：统一显式角色标记（card_role）+ 左栏图号徽章 + 对应参考图徽章
@@ -850,6 +1296,8 @@ def build_html(
                 "figure_id": fig_id,
                 "ppt_content": ppt_content,
                 "ppt_takeaway": ppt_takeaway,
+                "bio_meaning": bio_meaning,
+                "key_metrics": pub_metrics,
                 "alias_ids": list(st.get("alias_ids") or []),
                 "matches": final_matches,
             }
@@ -889,31 +1337,20 @@ def build_html(
             "若本次确属纯终图合集，请显式传入 --allow-all-manuscript。"
         )
 
-    # 总览横幅（置顶于连续流开头）
+    # 2c) 生物学意义与主线作用默认硬门禁（除非显式 --allow-missing-bio）
+    if bio_errors:
+        raise ValueError("生物学意义与主线作用门禁未通过：\n  - " + "\n  - ".join(bio_errors))
+
+    # 总览横幅（置顶于连续流开头：倒金字塔导语 + 按需折叠背景 + 双列路线表）
     ov = ui.get("overview") or {}
-    ov_html = ""
-    if ov.get("summary"):
-        leak_check_pool.append(("ui:overview:summary", str(ov.get("summary", ""))))
-        ov_items_raw = ov.get("items") or []
-        for i, x in enumerate(ov_items_raw):
-            leak_check_pool.append((f"ui:overview:item_{i}", str(x)))
-        ov_items = "".join(f"<li>{html.escape(str(x))}</li>" for x in ov_items_raw)
-        ref_range = f"参考1–参考{len(ref_public)}" if len(ref_public) > 1 else ("参考1" if len(ref_public) == 1 else "无文献图")
-        plot_range = f"图1–图{step_count}" if step_count > 1 else "图1"
-        legend_html = (
-            f'<div class="wt-overview-legend">'
-            f'<span><span class="rv-code-badge rv-code-p">{plot_range}</span> 全部图卡（{step_count}）</span>'
-            f'<span><span class="rv-ms-badge">正图 × {len(ms_jump_items)}</span></span>'
-            f'<span><span class="rv-role-badge rv-role-process">过程图 × {process_count}</span></span>'
-            f'<span><span class="rv-code-badge rv-code-r">{ref_range}</span> 文献原图</span>'
-            f'</div>'
-        )
-        ov_html = (
-            f'<div class="wt-overview-banner"><strong>{html.escape(str(ov.get("summary", "")))}</strong>'
-            + (f'<ul style="margin:6px 0 0;padding-left:18px">{ov_items}</ul>' if ov_items else "")
-            + legend_html
-            + "</div>"
-        )
+    ov_html = _render_overview_banner(
+        ov,
+        step_count=step_count,
+        ms_count=len(ms_jump_items),
+        process_count=process_count,
+        ref_count=len(ref_public),
+        leak_check_pool=leak_check_pool,
+    )
 
     final_msg = str(ui.get("final_message", "")).strip()
     final_html = f'<p class="review-empty" style="padding:12px 0">{html.escape(final_msg)}</p>' if final_msg else ""
@@ -1022,7 +1459,7 @@ def build_html(
     scripts_html = "\n".join(f"<script>{sc}</script>" for sc in all_scripts)
 
     full_html = f"""<!DOCTYPE html>
-<html lang="zh-CN" data-theme="paper" data-mode="light">
+<html lang="zh-CN" data-theme="blueprint" data-mode="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1150,6 +1587,14 @@ def scaffold_init(target_dir: Path) -> None:
                         "ppt_takeaway": "确认全大类谱系覆盖完整，后续排序不存在样本漏检偏倚",
                         "what_to_check": "核对同一分类层级下各主群细胞覆盖度，确认无跳过对照群",
                         "observation": "全部主要细胞谱系均有稳定覆盖，可进入下一步统一度量",
+                        "key_metrics": [
+                            {"label": "覆盖谱系", "value": "全一级大类", "note": "无缺失组别"},
+                            {"label": "统计层级", "value": "同级可比", "note": "统一分母口径"},
+                        ],
+                        "bio_meaning": {
+                            "meaning": "确认各病理阶段所有一级细胞大类都被稳定采到，证明后续差异来自真实组织重塑而非细胞采样失衡。",
+                            "mainline_role": "为紧随其后的图2全大类客观排序确立公平基线；若缺少这一步，图2的富集结论容易被审稿人质疑为采样偏差。",
+                        },
                         "next_link": "进入图2 输出全大类无偏排序图",
                         "method_note": "在此写面向读者的样本量、统计单位与分母口径",
                         "matches": []
@@ -1168,6 +1613,16 @@ def scaffold_init(target_dir: Path) -> None:
                         "ppt_takeaway": "无偏锁定目标主群为变化最显著的核心研究对象",
                         "what_to_check": "在同一生物学层级和同一统计量纲下比较全部候选主群的变化幅度",
                         "observation": "目标主群排序居首且与其余同级主群区分清晰",
+                        "key_metrics": [
+                            {"label": "排序位次", "value": "第 1 / 全大类"},
+                            {"label": "效应方向", "value": "单调上调", "note": "其余大类显著偏低"},
+                        ],
+                        "bio_meaning": {
+                            "meaning_label": "筛选定位",
+                            "meaning": "无偏同层级排序证明疾病微环境重塑高度聚焦于目标主群，而非全谱系细胞均匀漂移。",
+                            "rules_out": "排除先入为主挑选热门细胞群的主观偏倚，且与同层级其余大类形成清晰落差。",
+                            "mainline_role": "承接图1的均衡采样基线，正式锁定全篇主角，为节点2拆解其内部功能亚群分化与上游信号提供不可跳过的立项锚点。",
+                        },
                         "next_link": "沿核心文献 Fig. 1A→1F 纵向链进入下一节点的亚群细化",
                         "reading": "**图上能看到什么：** 目标主群在全集比较中具有最清晰的正向富集。",
                         "caution": "",
@@ -1201,6 +1656,11 @@ def main() -> None:
         action="store_true",
         help="允许 4 张以上图卡全部标记为论文终图（仅限纯终图合集使用）",
     )
+    ap.add_argument(
+        "--allow-missing-bio",
+        action="store_true",
+        help="仅用于兼容极早期旧配置：跳过「生物学意义与主线作用」(bio_meaning) 默认必填与反浅层复述门禁",
+    )
     ap.add_argument("--allow-leaks", action="store_true", help="仅调试用：允许存在疑似后端词警告而不阻断")
     args = ap.parse_args()
 
@@ -1222,6 +1682,7 @@ def main() -> None:
         shell=args.shell,
         am_script=args.am_script,
         allow_all_manuscript=args.allow_all_manuscript,
+        allow_missing_bio=args.allow_missing_bio,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(main_html.encode("utf-8"))
@@ -1243,6 +1704,7 @@ def main() -> None:
                 shell=args.shell,
                 am_script=args.am_script,
                 allow_all_manuscript=args.allow_all_manuscript,
+                allow_missing_bio=args.allow_missing_bio,
             )
             if m_stats["bytes"] < args.mirror_limit:
                 args.mirror.parent.mkdir(parents=True, exist_ok=True)

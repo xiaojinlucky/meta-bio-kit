@@ -139,12 +139,51 @@ html[data-theme] .review-left .am-panel-head h2,html[data-theme] .review-right .
 .wt-jump-btn:hover,.wt-tutorial-jump-btn:hover{background:var(--accent-bg,#e4ecf8);border-color:var(--accent,#1d5fbf)}
 .review-left .am-panel-body,.review-right .am-panel-body{padding:14px 16px 16px}
 
-/* 极简 PPT 汇报速览（图内容 + 图意义，各一句话，紧贴卡头下方、正文之前） */
-.rv-ppt-brief{margin:0 0 14px;padding:8px 12px;border:1px solid var(--line-2,#d4cebf);border-left:3px solid var(--accent,#1d5fbf);border-radius:6px;background:var(--fill,#f0ece0);display:grid;gap:5px}
-.rv-ppt-line{margin:0!important;display:flex;align-items:baseline;gap:8px;font-family:var(--font-sans,system-ui,sans-serif);font-size:calc(13.5px * var(--rv-s,1))!important;line-height:1.55!important;color:var(--ink,#24231f)}
-.rv-ppt-tag{flex:none;font-size:calc(12px * var(--rv-s,1));font-weight:700;letter-spacing:.02em;color:var(--accent,#1d5fbf);white-space:nowrap}
-.rv-ppt-tag::after{content:"｜";margin-left:4px;font-weight:400;color:var(--line-2,#d4cebf)}
-.rv-ppt-text{min-width:0;flex:1 1 auto;font-weight:500;color:var(--ink,#24231f)}
+/* 极简 PPT 汇报速览（去重型左色条，保持图纸克制层次） */
+.rv-ppt-brief{margin:0 0 10px;padding:8px 12px;border:1px solid var(--line-2,#d6dae1);border-radius:3px;background:var(--fill,#eef2f7);display:grid;gap:4px}
+.rv-ppt-line{margin:0!important;display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:baseline;gap:8px;font-family:var(--font-sans,system-ui,sans-serif);font-size:calc(13.5px * var(--rv-s,1))!important;line-height:1.52!important;color:var(--ink,#1b2430)}
+.rv-ppt-tag{font-size:calc(12px * var(--rv-s,1));font-weight:700;letter-spacing:.02em;color:var(--accent,#1d5fbf);white-space:nowrap}
+.rv-ppt-tag::after{content:"｜";margin-left:4px;font-weight:400;color:var(--line-2,#d6dae1)}
+.rv-ppt-text{min-width:0;font-weight:500;color:var(--ink,#1b2430)}
+
+/* 核心意义与主线作用锚点块（紧随图件下方，1px 克制细框 + 2列直读，通用 2+1 论证结构） */
+.rv-bio-box{margin:12px 0 12px;padding:11px 14px;border:1px solid var(--accent,#1d5fbf);border-radius:3px;background:var(--accent-bg,#e8f0fc);color:var(--ink,#1b2430)}
+.rv-bio-head{margin:0 0 8px;font:700 calc(13px * var(--rv-s,1))/1.35 var(--font-sans,system-ui,sans-serif);letter-spacing:.02em;color:var(--accent,#1d5fbf)}
+.rv-bio-box p{margin:0!important;font-size:calc(13.8px * var(--rv-s,1))!important;line-height:1.7!important}
+.rv-bio-row{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 10px;align-items:baseline;margin:0 0 7px;font-size:calc(13.6px * var(--rv-s,1));line-height:1.66}
+.rv-bio-row:last-child{margin-bottom:0}
+.rv-bio-tag{display:inline-flex;align-items:center;padding:1px 7px;border:1px solid var(--accent,#1d5fbf);border-radius:2px;background:var(--paper,#ffffff);color:var(--accent,#1d5fbf);font:700 calc(12px * var(--rv-s,1))/1.45 var(--font-sans,system-ui,sans-serif);white-space:nowrap}
+.rv-bio-val{min-width:0;color:var(--ink,#1b2430);word-break:break-word;font-variant-numeric:tabular-nums}
+.rv-bio-box strong{color:var(--accent,#1d5fbf)}
+
+/* 关键量化指标条（把散文里的高密度数字抽离为 tabular-nums 结构化卡片） */
+.rv-kv-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0 0 12px}
+.rv-kv-cell{display:grid;gap:2px;padding:7px 10px;border:1px solid var(--line-2,#d6dae1);border-radius:3px;background:var(--paper,#ffffff);font-family:var(--font-sans,system-ui,sans-serif)}
+.rv-kv-label{font-size:calc(11.8px * var(--rv-s,1));color:var(--ink-2,#4b5563);line-height:1.35}
+.rv-kv-val{font-size:calc(14px * var(--rv-s,1));font-weight:700;color:var(--ink,#1b2430);font-variant-numeric:tabular-nums;line-height:1.35}
+.rv-kv-note{font-size:calc(11.5px * var(--rv-s,1));color:var(--ink-2,#4b5563);line-height:1.35}
+
+/* 第 2 层：轻量化逻辑脉络条（分析目的 / 引出下文）与结构化证据列表 */
+.rv-flow-strip{margin:0 0 12px;border:1px solid var(--line-2,#d6dae1);border-radius:3px;background:var(--paper,#ffffff);overflow:hidden}
+.rv-flow-row{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px 10px;align-items:baseline;padding:8px 12px;border-bottom:1px solid var(--line-2,#d6dae1)}
+.rv-flow-row:last-child{border-bottom:0}
+.rv-flow-tag{font:650 calc(12.2px * var(--rv-s,1))/1.5 var(--font-sans,system-ui,sans-serif);color:var(--ink-2,#4b5563);white-space:nowrap}
+.rv-flow-val{margin:0!important;font-size:calc(14px * var(--rv-s,1))!important;line-height:1.65!important;color:var(--ink,#1b2430);min-width:0}
+.rv-evidence-block{margin:0 0 12px}
+.rv-ev-lead{margin:0 0 6px!important}
+.rv-scan-list{margin:4px 0 0;padding-left:18px;display:grid;gap:6px;font-variant-numeric:tabular-nums}
+.rv-scan-list li{margin:0;line-height:1.65;color:var(--ink,#1b2430)}
+
+/* 第 3 层：渐进式披露抽屉（数据明细 / 结果局限 / 课题背景，平静克制、按需展开） */
+.rv-detail-drawer{margin:6px 0 10px;border:1px solid var(--line-2,#d6dae1);border-radius:3px;background:var(--bg,#f6f8fb);font-family:var(--font-sans,system-ui,sans-serif)}
+.rv-detail-drawer>summary{cursor:pointer;padding:6px 11px;font-size:calc(12.8px * var(--rv-s,1));font-weight:600;color:var(--ink-2,#4b5563);user-select:none;line-height:1.45}
+.rv-detail-drawer>summary:hover{color:var(--accent,#1d5fbf)}
+.rv-detail-body{padding:8px 12px 10px;border-top:1px solid var(--line-2,#d6dae1);background:var(--paper,#ffffff);font-size:calc(13.2px * var(--rv-s,1));line-height:1.65;color:var(--ink,#1b2430)}
+.rv-detail-body p{margin:0 0 6px;font-size:calc(13.2px * var(--rv-s,1))!important;line-height:1.65!important}
+.rv-detail-body p:last-child{margin-bottom:0}
+.rv-detail-caution{background:var(--bg,#f6f8fb)}
+.rv-detail-caution>summary{color:var(--ink-2,#4b5563)}
+.rv-caution-inline{margin:6px 0 10px!important;padding:6px 10px;border:1px solid var(--line-2,#d6dae1);border-radius:3px;background:var(--bg,#f6f8fb);font-size:calc(13px * var(--rv-s,1))!important;line-height:1.6!important;color:var(--ink-2,#4b5563)}
 
 /* 正文 */
 html[data-theme] .review-left .am-md,html[data-theme] .review-right .am-md{font-size:calc(14px * var(--rv-s,1));line-height:1.75}
@@ -161,10 +200,20 @@ html[data-theme] .review-left .am-md h3,html[data-theme] .review-left .am-md h4,
 .review-left .am-panel[id^="panel-W"],.review-left .am-panel[data-card-kind="wetlab"],.review-left .am-panel[data-card-kind="gap_bridge"]{border-style:dashed;border-color:var(--warn,#b7791f)}
 .review-left .am-panel[id^="panel-W"]>.am-panel-head,.review-left .am-panel[data-card-kind="wetlab"]>.am-panel-head,.review-left .am-panel[data-card-kind="gap_bridge"]>.am-panel-head{background:var(--warn-bg,#fff5e0);box-shadow:inset 0 3px 0 var(--warn,#b7791f)}
 
-/* ---------- 连续分析流：总览与逻辑节点分隔 ---------- */
-.wt-overview-banner{margin:0 0 18px;padding:12px 16px;border:1px solid var(--line-2,#d4cebf);border-radius:8px;background:var(--paper,#fffdf8);font:calc(13px * var(--rv-s,1))/1.65 var(--font-sans,system-ui,sans-serif);color:var(--ink-2,#4b5260)}
-.wt-overview-banner strong{display:block;font-size:calc(15px * var(--rv-s,1));margin-bottom:4px;color:var(--ink,#24231f)}
-.wt-overview-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line-2,#d4cebf);font-size:calc(12.5px * var(--rv-s,1));color:var(--ink-2,#5c564b)}
+/* ---------- 连续分析流：结构化总览与逻辑节点分隔 ---------- */
+.wt-overview-banner{margin:0 0 18px;padding:14px 16px;border:1px solid var(--line-2,#d6dae1);border-radius:3px;background:var(--paper,#ffffff);font:calc(13px * var(--rv-s,1))/1.6 var(--font-sans,system-ui,sans-serif);color:var(--ink-2,#4b5563)}
+.wt-overview-title{margin:0 0 8px;font:650 calc(15px * var(--rv-s,1))/1.5 var(--font-sans,system-ui,sans-serif);color:var(--ink,#1b2430)}
+.wt-overview-more{margin:0 0 10px}
+.wt-overview-list{display:grid;gap:0;margin:8px 0 0;border:1px solid var(--line-2,#d6dae1);border-radius:3px;overflow:hidden;background:var(--paper,#ffffff)}
+.wt-ov-row{display:grid;grid-template-columns:minmax(150px,34%) minmax(0,1fr);gap:6px 14px;align-items:baseline;padding:7px 11px;border-bottom:1px solid var(--line-2,#d6dae1);font-size:calc(13px * var(--rv-s,1));line-height:1.55}
+.wt-ov-row:last-child{border-bottom:0}
+.wt-ov-row-plain{grid-template-columns:minmax(0,1fr)}
+.wt-ov-label{font-weight:650;color:var(--accent,#1d5fbf);font-variant-numeric:tabular-nums}
+.wt-ov-desc{min-width:0;color:var(--ink,#1b2430);font-variant-numeric:tabular-nums}
+.wt-overview-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line-2,#d6dae1);font-size:calc(12.5px * var(--rv-s,1));color:var(--ink-2,#4b5563);font-variant-numeric:tabular-nums}
+@media(max-width:780px){
+ .wt-ov-row,.rv-flow-row,.rv-bio-row{grid-template-columns:minmax(0,1fr);gap:3px}
+}
 .wt-module-banner{margin:30px 0 14px;padding:14px 0 0;border:0;border-top:2px solid var(--ink,#24231f);background:none}
 .wt-module-banner:first-of-type,.wt-overview-banner+.wt-module-banner{margin-top:6px}
 .wt-module-banner h3{margin:0 0 8px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;font:700 calc(19px * var(--rv-s,1))/1.4 var(--font-sans,system-ui,sans-serif);color:var(--ink,#24231f)}

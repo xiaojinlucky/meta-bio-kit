@@ -3,11 +3,16 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+TINY_PNG_A = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
+)
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 CASES_PATH = SKILL_ROOT / "references" / "regression-cases.json"
@@ -152,6 +157,134 @@ def run_case(case: dict) -> tuple[bool, str]:
             if p5.returncode == 0:
                 return False, "all-manuscript guard failed to block 4/4 all-manuscript config"
             return True, f"E2E auto+standalone build, role badges & all-manuscript guard passed ({p2.stdout.strip()})"
+
+    if kind == "bio_meaning_depth_guard":
+        with tempfile.TemporaryDirectory() as td:
+            wb_dir = Path(td) / "wb"
+            out_ok = Path(td) / "bio_ok.html"
+            subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--init", str(wb_dir)],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            cfg_path = wb_dir / "workbench.json"
+            p_ok = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--config", str(cfg_path), "--out", str(out_ok), "--shell", "standalone"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if p_ok.returncode != 0:
+                return False, f"default structured bio_meaning build failed: {p_ok.stderr[:220]}"
+            html_ok = out_ok.read_text(encoding="utf-8")
+            for needle in ('data-bio-mode="structured"', "核心意义与主线作用", "核心意义", "筛选定位", "排除假设", "主线作用"):
+                if needle not in html_ok:
+                    return False, f"missing structured bio_meaning element {needle}"
+
+            base_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            c_miss = json.loads(json.dumps(base_cfg))
+            c_miss["nodes"][0]["steps"][0].pop("bio_meaning", None)
+            p_miss_f = Path(td) / "miss.json"
+            p_miss_f.write_text(json.dumps(c_miss, ensure_ascii=False), encoding="utf-8")
+            p1 = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--config", str(p_miss_f), "--out", str(Path(td) / "m.html"), "--shell", "standalone"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if p1.returncode == 0 or "MISSING_BIO_MEANING" not in (p1.stdout + p1.stderr):
+                return False, f"default build failed to block missing bio_meaning: rc={p1.returncode}"
+
+            c_inc = json.loads(json.dumps(base_cfg))
+            c_inc["nodes"][0]["steps"][0]["bio_meaning"] = {"meaning": "这里只写了科学结论，但完全没写这张图在主线里起到什么作用。"}
+            p_inc_f = Path(td) / "inc.json"
+            p_inc_f.write_text(json.dumps(c_inc, ensure_ascii=False), encoding="utf-8")
+            p2 = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--config", str(p_inc_f), "--out", str(Path(td) / "i.html"), "--shell", "standalone"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if p2.returncode == 0 or "INCOMPLETE_BIO_MEANING" not in (p2.stdout + p2.stderr):
+                return False, f"failed to block missing mainline_role: rc={p2.returncode}"
+
+            c_sh = json.loads(json.dumps(base_cfg))
+            c_sh["nodes"][0]["steps"][0]["bio_meaning"] = "本图展示了各阶段不同亚群的表达差异热图，颜色越红表示表达量越高，用于后续分析。"
+            p_sh_f = Path(td) / "sh.json"
+            p_sh_f.write_text(json.dumps(c_sh, ensure_ascii=False), encoding="utf-8")
+            p3 = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--config", str(p_sh_f), "--out", str(Path(td) / "s.html"), "--shell", "standalone"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if p3.returncode == 0 or "SHALLOW_BIO_MEANING" not in (p3.stdout + p3.stderr):
+                return False, f"failed to block shallow plot-recap bio_meaning: rc={p3.returncode}"
+            return True, "universal 2+1 bio_meaning gate verified (optional rules_out + custom label + anti-shallow)"
+
+    if kind == "progressive_disclosure_guard":
+        with tempfile.TemporaryDirectory() as td:
+            wb_dir = Path(td) / "wb"
+            subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--init", str(wb_dir)],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            img1 = wb_dir / "previews" / "fig1.png"
+            img1.write_bytes(TINY_PNG_A)
+            cfg_path = wb_dir / "workbench.json"
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg["ui"]["overview"] = {
+                "summary": "本工作台串联四个核心逻辑节点与四组补充验证，用于快速定位主线因果。节点 1 通过全大类筛选锁定核心谱系；节点 2 检验关键通讯轴；节点 3 验证独立表观开放轨迹与跨样本耦合；节点 4 在多中心独立队列验证预后价值与风险分层。",
+                "items": [
+                    "逻辑节点 1（图1至图8）：全大类筛选锁定核心谱系",
+                    "逻辑节点 2（图9至图12）：跨阶段通讯与受体定位",
+                ],
+            }
+            st0 = cfg["nodes"][0]["steps"][0]
+            st0["image"] = "previews/fig1.png"
+            st0["observation"] = (
+                "独立表观活性与谱系分工高度呼应：① 右块 12 个经典命运位点确认精细注释保真度，亚群A 开放 Marker1，亚群B 开放 Marker2；"
+                "② 左块 7 个候选靶点分工清晰，GeneX 总开放率 69.1%，GeneY 于亚群C 达峰 93.0%，GeneZ 于亚群B 达峰 85.8%。"
+            )
+            st0["caution"] = (
+                "边界披露：① 本图基于基因体与启动子开放活性量化，而非原始调控峰差异检验；"
+                "② 部分候选靶点共表达比例有限，此处反映表观开放格局而非单靶点独立功能证明；"
+                "③ 全谱系泛指标高于非目标谱系，确证高纯度归属。"
+            )
+            cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+            out_html = Path(td) / "pd.html"
+            p = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--config", str(cfg_path), "--out", str(out_html), "--shell", "standalone"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if p.returncode != 0:
+                return False, f"progressive disclosure build failed: {p.stderr[:220]}"
+            h = out_html.read_text(encoding="utf-8")
+            for needle in (
+                'class="wt-overview-title"',
+                'class="rv-detail-drawer wt-overview-more"',
+                'class="wt-overview-list"',
+                'class="wt-ov-label"',
+                'class="rv-kv-strip"',
+                'class="rv-flow-strip"',
+                'class="rv-scan-list"',
+                'class="rv-detail-drawer rv-detail-caution"',
+                "展开完整数据明细",
+            ):
+                if needle not in h:
+                    return False, f"missing progressive disclosure element {needle}"
+            if '<div class="wt-overview-banner"><strong>' in h:
+                return False, "overview summary still wrapped in solid bold <strong>"
+            if h.index('<figure class="am-figure">') > h.index('class="rv-evidence-block"'):
+                return False, "figure must appear before detailed evidence block"
+            return True, "3-layer progressive disclosure, overview auto-fold, ①②③ list chunking & figure-first layout verified"
 
     return False, f"unknown case kind: {kind}"
 
