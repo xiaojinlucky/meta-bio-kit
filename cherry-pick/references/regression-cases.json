@@ -409,6 +409,45 @@
       "title": "面板 2–4 字日常科研文案就位，且提示「柱 1 / 受体门控 / 聚类粒度」等翻译腔与 AI 拼词",
       "category": "copy_craft_and_de_translationese",
       "kind": "ai_copy_smell_guard"
+    },
+    {
+      "id": "RC22",
+      "title": "逐 Panel 硬拦截源码与 PDF 中的非 CNS plot legend/轴标文案（脚本拼接、Mean logCP10K、Fraction(%)、样本比例），同时放行标准 CNS 与生物加号标签",
+      "category": "plot_legend_hard_gate",
+      "kind": "plot_legend_hard_gate"
+    },
+    {
+      "id": "RC23",
+      "title": "画图前置 spec 拦截坐标轴误差棒/排序说明、plot legend 脚本公式串、作者年份与样本比例括号",
+      "category": "cns_canvas_typography",
+      "kind": "plot_spec",
+      "expected_gate": "BLOCK",
+      "expected_rule": "no_errorbar_def_on_axis",
+      "spec": {
+        "plot_code": "P10",
+        "upstream_logic_node": "node-3",
+        "is_manuscript_fig": true,
+        "is_quantitative": true,
+        "visual_tier": "tier1_reference_panel",
+        "reference_code": "R2-F",
+        "title": "Program projection in Smith 2025",
+        "x_label": "Subtypes ordered by score",
+        "y_label": "Factor loading (mean +/- SE)",
+        "legend_title": "Stage 2 tissue source",
+        "legend_labels": ["KO + expr + regulon", "Positive (3/3)"],
+        "series": [
+          {
+            "label": "Factor 1",
+            "metric_name": "factor_loading",
+            "biological_level": "cell_communication",
+            "metric_family": "communication_weight",
+            "unit": "loading",
+            "aggregation_unit": "sample",
+            "channel": "y_axis",
+            "provenance": "package_native"
+          }
+        ]
+      }
     }
   ]
 }

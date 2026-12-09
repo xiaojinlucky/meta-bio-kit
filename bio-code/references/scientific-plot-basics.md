@@ -6,7 +6,7 @@
 
 图、图例、坐标轴与汇总表应使用研究问题所属领域的通用学术语言，不得把程序内部处理细节泄露成展示语义：
 
-- **严格区分图内图例（`plot legend`）与图外图注（`figure legend / caption`），使用顶刊语义标签**：`plot legend` 专指画布内的色条标题、点径标尺与分类图例，其文字必须简短、规范、符合领域通用学术英语（如 `Average expression`、`Percent expressed`、`Percentage`、`GeneActivity (Z-score)`、`Modality`、`Upregulated` / `Downregulated` / `Not significant`）；严禁把内部布尔状态、筛选标记、过程词或脚本拼接公式串写进图内图例（如 `is_kept`、`flag_pass`、`KO + K3 expr + regulon`、`K2 pancreas source`、`Mean logCP10K`），条目已自明时可省略冗余图例标题。误差棒/置信区间定义（`mean ± s.e.m.`、`95% CI`）、排序规则与归一化口径统一写入图外 `figure legend / caption`，不塞进坐标轴或图内图例。
+- **逐 Panel 硬性门禁——严格区分图内图例（`plot legend`）与图外图注（`figure legend / caption`），使用顶刊语义标签（`audit_bio_script.py` 硬拦截 `FAIL: plot_nonstandard_legend_or_axis_text`）**：`plot legend` 专指画布内的色条标题、点径标尺与分类图例，每张 panel 的 `plot legend`、坐标轴与分面文字都必须简短、规范、符合领域通用学术英语（如 `Average expression`、`Percent expressed`、`Percentage`、`Proportion (%)`、`GeneActivity (Z-score)`、`Modality`、`Upregulated` / `Downregulated` / `Not significant`）；硬性禁止把内部布尔状态、筛选标记、过程词、脚本拼接公式串或单位冲突写进图内图例或坐标轴（如 `is_kept`、`flag_pass`、`KO + expr + regulon`、`KO + expr only`、`Stage 2 tissue source`、`Mean logCP10K`、`Detected (%)`、`Fraction of cells (%)`、`Positive (3/3)`、`(S2 peak)`），条目或轴标已自明时省略冗余图例标题与冗余顶部主标题。误差棒/置信区间定义（`mean ± s.e.m.`、`95% CI`）、排序规则（`ordered/ranked by ...`）、作者年份（`in Smith 2025`）与归一化口径统一写入图外 `figure legend / caption`，绝不塞进坐标轴或图内图例。
 - **画布内零方法注脚**：严禁在图面顶部副标题、底部或边角放置参数说明、筛选漏斗、截断提示或软件状态注脚（例如 `filter_status: ...`、`score >= 0.5`、`clipped to quantiles`、`n_cells < 50`、`padj < 0.05`）；也禁止把质控阈值分支自动编码成叉号、三角形等自定义散点形状。全部方法细节、样本量与参数口径写在图外图注、正文方法区或运行日志中。
 - **区分缺失、未检验与真实零值**：不把 `NA`、未检测、未达显著混同为零值，需要时在图注与图例中明确标注 `NA` 含义；不因对话中讨论过某个基因或细胞群就自动为其添加高亮边框、箭头或特殊色。
 
@@ -84,4 +84,4 @@ ggsave("figure.png", p, device = grDevices::png, type = "cairo", width = width_m
    ```bash
    pdf-crop-margins -p 0 -a -4 -o figure_cropped.pdf figure.pdf
    ```
-2. **打开实际图件核对**：确认无冗余大标题（若保留则居中于绘图区）、坐标轴与图内图例（`plot legend`：色条/点径/分类键）文字规范且无脚本缩写/公式串、图内图例位置对齐且无截断或重叠、颜色映射与全组一致、散点遮挡可控，且修版未改变任何统计样本量、阈值或数值范围。
+2. **逐 Panel 硬检并打开实际图件核对**：先确保 `audit_bio_script.py --strict` 对绘图脚本零 `FAIL`（尤其是 `plot_nonstandard_legend_or_axis_text` 与 `plot_showtext_forbidden`），再打开实际导出的 PDF/PNG 确认无冗余大标题（若保留则居中于绘图区）、坐标轴与图内图例（`plot legend`：色条/点径/分类键）文字规范且无脚本缩写/公式串/误差棒或排序说明、图内图例位置对齐且无截断或重叠、颜色映射与全组一致、散点遮挡可控，且修版未改变任何统计样本量、阈值或数值范围。

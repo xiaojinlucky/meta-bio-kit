@@ -328,6 +328,71 @@ def run_case(case: dict) -> tuple[bool, str]:
                 return False, f"failed to warn on translationese/AI copy smells: {err[:260]}"
             return True, "refined 2-4 char panel labels verified & AI_COPY_SMELL warned on 柱/门控/粒度"
 
+    if kind == "plot_legend_hard_gate":
+        import importlib.util
+
+        lint_path = SCRIPTS_DIR / "lint_figure_pdf.py"
+        spec_mod = importlib.util.spec_from_file_location("lint_figure_pdf_test", lint_path)
+        assert spec_mod is not None and spec_mod.loader is not None
+        lint_mod = importlib.util.module_from_spec(spec_mod)
+        spec_mod.loader.exec_module(lint_mod)
+
+        with tempfile.TemporaryDirectory() as td:
+            bad_code = Path(td) / "bad_plot.R"
+            bad_code.write_text(
+                'p <- ggplot(df, aes(avg_log2FC, pct)) +\n'
+                '  labs(y = "Factor loading (mean +/- SE)", color = "Stage 2 tissue source") +\n'
+                '  scale_color_manual(labels = c("KO + expr + regulon", "Positive (3/3)"))\n',
+                encoding="utf-8",
+            )
+            bad_blocks, _ = lint_mod.lint_source(bad_code)
+            if not any(b["rule"] == "code_no_nonstandard_plot_legend_or_axis_text" for b in bad_blocks):
+                return False, f"lint_source failed to block bad plot legend/axis code: {bad_blocks}"
+
+            good_code = Path(td) / "good_plot.R"
+            good_code.write_text(
+                'p <- ggplot(df, aes(avg_log2FC, pct)) +\n'
+                '  labs(y = "Proportion (%)", color = "Cell type") +\n'
+                '  scale_color_manual(labels = c("CD4+ T cells", "Average expression", "Other cells"))\n',
+                encoding="utf-8",
+            )
+            good_blocks, _ = lint_mod.lint_source(good_code)
+            if any(b["rule"] == "code_no_nonstandard_plot_legend_or_axis_text" for b in good_blocks):
+                return False, f"lint_source false-positived clean CNS plot code: {good_blocks}"
+
+            pdf_note = "source verified"
+            try:
+                import pymupdf as fitz  # type: ignore
+            except ImportError:
+                fitz = None
+            if fitz is not None:
+                bad_pdf = Path(td) / "bad.pdf"
+                doc = fitz.open()
+                page = doc.new_page(width=320, height=220)
+                page.insert_text((20, 40), "KO + expr + regulon", fontsize=9, fontname="helv")
+                page.insert_text((20, 70), "Fraction of cells (%)", fontsize=9, fontname="helv")
+                page.insert_text((20, 100), "Mean", fontsize=9, fontname="helv")
+                page.insert_text((20, 111), "logCP10K", fontsize=9, fontname="helv")
+                doc.save(bad_pdf)
+                doc.close()
+                res_bad = lint_mod.lint_pdf(bad_pdf, min_font_pt=6.8, max_width_mm=174.0)
+                if not any(b["rule"] == "no_nonstandard_plot_legend_or_axis_text" for b in res_bad["blocks"]):
+                    return False, f"lint_pdf failed to block bad plot legend PDF: {res_bad['blocks']}"
+
+                good_pdf = Path(td) / "good.pdf"
+                doc = fitz.open()
+                page = doc.new_page(width=320, height=220)
+                page.insert_text((20, 40), "Average expression", fontsize=9, fontname="helv")
+                page.insert_text((20, 70), "Proportion (%)", fontsize=9, fontname="helv")
+                page.insert_text((20, 100), "CD4+ T cells", fontsize=9, fontname="helv")
+                doc.save(good_pdf)
+                doc.close()
+                res_good = lint_mod.lint_pdf(good_pdf, min_font_pt=6.8, max_width_mm=174.0)
+                if any(b["rule"] == "no_nonstandard_plot_legend_or_axis_text" for b in res_good["blocks"]):
+                    return False, f"lint_pdf false-positived clean CNS PDF: {res_good['blocks']}"
+                pdf_note = "source + real PDF verified"
+            return True, f"per-panel plot legend/axis hard gate ({pdf_note})"
+
     return False, f"unknown case kind: {kind}"
 
 

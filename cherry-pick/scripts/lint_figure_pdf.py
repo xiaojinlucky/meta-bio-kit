@@ -2,7 +2,7 @@
 """轻量科研图件 PDF 与源码质检器（无重型图库依赖）。
 
 检查项目：
-  - 源码规则（可选 --code）：拦截 R showtext（摧毁 PDF 文字层），提示 jet/rainbow 与全局机械加粗。
+  - 源码规则（可选 --code）：拦截 R showtext（摧毁 PDF 文字层），逐 panel 硬拦截 plot legend / 坐标轴 / 分面的非 CNS 规范文案（code_no_nonstandard_plot_legend_or_axis_text），提示 jet/rainbow 与全局机械加粗。
   - PDF 矢量层（安装 pymupdf 时自动启用）：
       * 画布物理尺寸（20–174 mm）与自然长宽比（0.35–3.0）；
       * 无效白边占比（no_excessive_whitespace：单边白边 > 10% 或外接框外空白面积 > 22% 即 BLOCK）；
@@ -10,6 +10,7 @@
       * 文字层是否保留（非空）；
       * 最小字号（默认 >= 6.8 pt）；
       * 严禁画布底部或边角出现方法/阈值/筛选漏斗注脚文字（no_canvas_method_footnote）；
+      * 逐 panel 硬拦截 plot legend / 坐标轴 / 分面中的脚本拼接串、内部缩写、误差棒/排序/作者年份/样本比例括号与单位冲突（no_nonstandard_plot_legend_or_axis_text）；
       * 提示非无衬线字体、英文图面混入中文、过长单行文本。
 
 退出码：0 表示 ALLOW 或 DEGRADED（无 BLOCK 项）；2 表示 BLOCK（存在必须修复的硬缺陷）。
@@ -59,6 +60,164 @@ CUSTOM_METRIC_WARN_PATTERNS = [
     re.compile(r"\b(?:Composite\s+(?:Score|Index)|Custom\s+(?:Score|Index)|Combined\s+Funnel\s+Score)\b", re.I),
 ]
 
+# 逐 panel 硬门禁：严禁 plot legend / 坐标轴 / 分面出现脚本拼接串、内部缩写、
+# 误差棒/排序/作者年份/样本比例括号或单位冲突（允许 CD4+ T cells、H&E + zones、ln(CP10K + 1)、log2 fold change）。
+NONSTANDARD_CANVAS_TEXT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "script_concat_legend_or_filter",
+        re.compile(
+            r"(?:"
+            r"\b(?:KO|WT|KD|OE)\s*\+\s*(?:[A-Za-z0-9_]+\s+){0,2}(?:expr(?:ession)?|regulon|DEGs?|TFs?|score|filter|only)\b"
+            r"|\bexpr(?:ession)?\s*\+\s*(?:regulon|KO|WT|DEGs?|TFs?)\b"
+            r"|\+\s*regulon\b"
+            r")",
+            re.I,
+        ),
+    ),
+    (
+        "internal_stage_or_pipeline_shorthand",
+        re.compile(
+            r"(?:"
+            r"\b(?:[A-Z]\d+|Stage\s*\d+)\s+[A-Za-z]+\s+source\b"
+            r"|\b(?:raw_v\d+|post[\s_-]?basic|in-sample|preselector|QC_[A-Za-z0-9]+|Step0?\d+[a-z]?|tmp_[A-Za-z0-9]+|is_kept|flag_pass)\b"
+            r"|\bMean\s+logCP10K\b"
+            r"|\bDetected\s*\(%\)"
+            r"|\b(?:Pct|Avg)\.?\s+expr(?:essed|ession)?\b"
+            r")",
+            re.I,
+        ),
+    ),
+    (
+        "fraction_percent_unit_conflict",
+        re.compile(r"\bFraction\b[^()\n]{0,40}\(%\)", re.I),
+    ),
+    (
+        "errorbar_or_ci_on_axis_or_legend",
+        re.compile(
+            r"(?:"
+            r"\(\s*(?:mean\s*(?:\+/-|±)\s*(?:SE|SEM|SD|s\.e\.m\.|s\.d\.)|median\s*(?:\+/-|±)\s*IQR|95%\s*CI)\s*\)"
+            r"|\+/-"
+            r")",
+            re.I,
+        ),
+    ),
+    (
+        "sorting_instruction_on_canvas",
+        re.compile(r"\b(?:ordered|ranked|sorted)\s+by\b", re.I),
+    ),
+    (
+        "author_year_on_canvas",
+        re.compile(r"\bin\s+[A-Z][a-z]{2,}\s+(?:19|20)\d{2}\b"),
+    ),
+    (
+        "sample_ratio_parentheses",
+        re.compile(
+            r"\(\s*(?:\d+\s*/\s*\d+(?:\s+(?:mice|samples|patients|cohorts|replicates))?|#[0-9]+/\d+)\s*\)",
+            re.I,
+        ),
+    ),
+    (
+        "ascii_log2fc_or_spoiler_bracket",
+        re.compile(
+            r"(?:"
+            r"\blog2FC\b"
+            r"|\((?:[A-Z]\d+|Stage\s*\d+)\s+peak\)"
+            r"|\bn\.s\."
+            r")",
+            re.I,
+        ),
+    ),
+)
+
+VISIBLE_LABEL_CALL_RE = re.compile(
+    r"\b(?:labs|xlab|ylab|ggtitle|annotate|guide_legend|guide_colorbar|guide_colourbar|"
+    r"scale_(?:color|colour|fill|size|shape|linetype|alpha|x|y)_[A-Za-z0-9_]+|"
+    r"Legend|Heatmap|set_xlabel|set_ylabel|set_title|suptitle|xlabel|ylabel|title|legend|colorbar|set_label)\s*\(",
+    re.I,
+)
+VISIBLE_LABEL_KW_PREFIX_RE = re.compile(
+    r"(?:\b(?:title|label|labels|xlab|ylab|x|y|name|color|colour|fill|size|shape|linetype)\s*=\s*(?:c\s*\([^)]*)?)$",
+    re.I,
+)
+
+
+def _match_all_nonstandard_canvas_text(text: str) -> list[tuple[str, str]]:
+    cleaned = " ".join(text.split())
+    if not cleaned:
+        return []
+    hits: list[tuple[str, str]] = []
+    for category, pattern in NONSTANDARD_CANVAS_TEXT_PATTERNS:
+        m = pattern.search(cleaned)
+        if m:
+            hits.append((category, m.group(0)))
+    return hits
+
+
+def _scan_source_literals(text: str) -> tuple[str, list[dict[str, Any]]]:
+    """剥离注释并将字符串字面量替换为等长占位符，同时记录每个字面量的源码位置与内容。"""
+    masked: list[str] = []
+    literals: list[dict[str, Any]] = []
+    i = 0
+    n = len(text)
+    line_no = 1
+    while i < n:
+        ch = text[i]
+        if ch == "\n":
+            masked.append("\n")
+            line_no += 1
+            i += 1
+            continue
+        if ch == "#":
+            while i < n and text[i] != "\n":
+                masked.append(" ")
+                i += 1
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            start = i
+            start_line = line_no
+            i += 1
+            buf: list[str] = []
+            while i < n:
+                c = text[i]
+                if c == "\\" and i + 1 < n:
+                    nxt = text[i + 1]
+                    buf.append("\n" if nxt == "n" else nxt)
+                    if nxt == "\n":
+                        line_no += 1
+                    i += 2
+                    continue
+                if c == quote:
+                    i += 1
+                    break
+                if c == "\n":
+                    line_no += 1
+                buf.append(c)
+                i += 1
+            seg = text[start:i]
+            masked.append("".join("\n" if c == "\n" else " " for c in seg))
+            literals.append({"start": start, "end": i, "line": start_line, "value": "".join(buf)})
+            continue
+        masked.append(ch)
+        i += 1
+    return "".join(masked), literals
+
+
+def _call_ranges(masked_code: str, call_re: re.Pattern[str]) -> list[tuple[int, int]]:
+    ranges: list[tuple[int, int]] = []
+    n = len(masked_code)
+    for m in call_re.finditer(masked_code):
+        depth = 1
+        i = m.end()
+        while i < n and depth > 0:
+            if masked_code[i] == "(":
+                depth += 1
+            elif masked_code[i] == ")":
+                depth -= 1
+            i += 1
+        ranges.append((m.start(), i))
+    return ranges
+
 
 def lint_source(code_path: Path) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     blocks, warns = [], []
@@ -69,6 +228,36 @@ def lint_source(code_path: Path) -> tuple[list[dict[str, str]], list[dict[str, s
     for rx, rule, msg in CODE_WARNS:
         if rx.search(txt):
             warns.append({"rule": rule, "detail": msg})
+
+    masked, literals = _scan_source_literals(txt)
+    cand_offsets: set[int] = set()
+    candidates: list[dict[str, Any]] = []
+    for start, end in _call_ranges(masked, VISIBLE_LABEL_CALL_RE):
+        for lit in literals:
+            if start <= lit["start"] < end and lit["start"] not in cand_offsets:
+                cand_offsets.add(lit["start"])
+                candidates.append(lit)
+    for lit in literals:
+        if lit["start"] in cand_offsets:
+            continue
+        prefix = masked[max(0, lit["start"] - 90):lit["start"]]
+        if VISIBLE_LABEL_KW_PREFIX_RE.search(prefix):
+            cand_offsets.add(lit["start"])
+            candidates.append(lit)
+
+    bad_hits: list[str] = []
+    seen_hits: set[tuple[int, str, str]] = set()
+    for lit in candidates:
+        for cat, matched in _match_all_nonstandard_canvas_text(lit["value"]):
+            key = (lit["line"], cat, matched.lower())
+            if key not in seen_hits:
+                seen_hits.add(key)
+                bad_hits.append(f"L{lit['line']}[{cat}]: {lit['value'][:60]}")
+    if bad_hits:
+        blocks.append({
+            "rule": "code_no_nonstandard_plot_legend_or_axis_text",
+            "detail": f"绘图源码的 plot legend / 坐标轴 / 标题出现非 CNS 规范文案: {' ; '.join(bad_hits[:4])}",
+        })
     return blocks, warns
 
 
@@ -277,10 +466,9 @@ def lint_pdf(
             line_text = "".join(sp.get("text", "") for sp in ln.get("spans", [])).strip()
             if not line_text:
                 continue
-            y0 = ln["bbox"][1]
-            y1 = ln["bbox"][3]
+            x0, y0, x1, y1 = ln["bbox"]
             max_sz = max((float(sp.get("size", 0)) for sp in ln.get("spans", [])), default=0.0)
-            spans.append({"text": line_text, "size": max_sz, "y0": y0, "y1": y1, "raw_spans": ln.get("spans", [])})
+            spans.append({"text": line_text, "size": max_sz, "x0": x0, "y0": y0, "x1": x1, "y1": y1, "raw_spans": ln.get("spans", [])})
 
     if not spans:
         blocks.append({"rule": "no_text_layer", "detail": "PDF 缺少可编辑文字层（可能被转曲线或纯栅格导出）"})
@@ -290,10 +478,17 @@ def lint_pdf(
     non_sans = set()
     cjk_hits = []
     footnote_hits = []
+    legend_axis_hits = []
+    seen_legend_axis: set[tuple[str, str]] = set()
     custom_metric_hits = []
 
     for item in spans:
         txt = item["text"]
+        for cat, matched in _match_all_nonstandard_canvas_text(txt):
+            key = (cat, matched.lower())
+            if key not in seen_legend_axis:
+                seen_legend_axis.add(key)
+                legend_axis_hits.append(f"[{cat}] {txt[:80]}")
         for rx in FOOTNOTE_PATTERNS:
             if rx.search(txt):
                 footnote_hits.append(txt[:80])
@@ -321,10 +516,32 @@ def lint_pdf(
             if font_base and not any(w in font_base for w in SANS_WHITELIST) and "symbol" not in font_base:
                 non_sans.add(str(sp.get("font", "")))
 
+    # 拼接垂直紧邻两行（捕获折行的 plot legend 标题，如 Mean / logCP10K）
+    ordered_spans = sorted(spans, key=lambda s: (round(s["y0"], 1), round(s["x0"], 1)))
+    for idx, a in enumerate(ordered_spans):
+        amid = 0.5 * (a["x0"] + a["x1"])
+        for b in ordered_spans[idx + 1:]:
+            vgap = b["y0"] - a["y1"]
+            if vgap > max(a["size"], b["size"], 6.0) * 1.1:
+                break
+            if vgap < -2.0 or abs(a["size"] - b["size"]) > 1.0:
+                continue
+            bmid = 0.5 * (b["x0"] + b["x1"])
+            if abs(a["x0"] - b["x0"]) <= 18.0 or abs(amid - bmid) <= 18.0:
+                joined = f"{a['text']} {b['text']}"
+                for cat, matched in _match_all_nonstandard_canvas_text(joined):
+                    key = (cat, matched.lower())
+                    if key not in seen_legend_axis:
+                        seen_legend_axis.add(key)
+                        legend_axis_hits.append(f"[{cat}] {joined[:80]}")
+                break
+
     if small_texts:
         blocks.append({"rule": "min_font_size", "detail": f"存在小于 {min_font_pt:.1f} pt 的文字: {', '.join(small_texts[:5])}"})
     if footnote_hits:
         blocks.append({"rule": "no_canvas_method_footnote", "detail": f"画布内疑似存在方法/阈值注脚或后端词: {' ; '.join(footnote_hits[:3])}"})
+    if legend_axis_hits:
+        blocks.append({"rule": "no_nonstandard_plot_legend_or_axis_text", "detail": f"图内 plot legend / 坐标轴 / 分面出现非 CNS 规范文案: {' ; '.join(legend_axis_hits[:4])}"})
     if non_sans:
         warns.append({"rule": "sans_serif_font", "detail": f"检测到非无衬线字体: {', '.join(sorted(non_sans)[:4])}"})
     if cjk_hits:

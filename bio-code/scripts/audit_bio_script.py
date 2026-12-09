@@ -88,6 +88,84 @@ CANVAS_FOOTNOTE_RE = re.compile(
     r"n_cells|score\s*[><=]|FDR|padj|ranked\s+by|filter_status|subset_rule)",
     re.IGNORECASE,
 )
+# 逐 panel 硬门禁：严禁在 plot legend / 坐标轴 / 分面标题中写入脚本拼接串、内部缩写、
+# 误差棒/排序/作者年份/样本比例括号或 Fraction (%) 单位冲突（允许 CD4+ T cells、ln(CP10K + 1) 等合法写法）。
+NONSTANDARD_PLOT_LABEL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "script_concat_legend_or_filter",
+        re.compile(
+            r"(?:"
+            r"\b(?:KO|WT|KD|OE)\s*\+\s*(?:[A-Za-z0-9_]+\s+){0,2}(?:expr(?:ession)?|regulon|DEGs?|TFs?|score|filter|only)\b"
+            r"|\bexpr(?:ession)?\s*\+\s*(?:regulon|KO|WT|DEGs?|TFs?)\b"
+            r"|\+\s*regulon\b"
+            r")",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "internal_stage_or_pipeline_shorthand",
+        re.compile(
+            r"(?:"
+            r"\b(?:[A-Z]\d+|Stage\s*\d+)\s+[A-Za-z]+\s+source\b"
+            r"|\b(?:raw_v\d+|post[\s_-]?basic|in-sample|preselector|QC_[A-Za-z0-9]+|Step0?\d+[a-z]?|tmp_[A-Za-z0-9]+|is_kept|flag_pass)\b"
+            r"|\bMean\s+logCP10K\b"
+            r"|\bDetected\s*\(%\)"
+            r"|\b(?:Pct|Avg)\.?\s+expr(?:essed|ession)?\b"
+            r")",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "fraction_percent_unit_conflict",
+        re.compile(r"\bFraction\b[^()\n]{0,40}\(%\)", re.IGNORECASE),
+    ),
+    (
+        "errorbar_or_ci_on_axis_or_legend",
+        re.compile(
+            r"(?:"
+            r"\(\s*(?:mean\s*(?:\+/-|±)\s*(?:SE|SEM|SD|s\.e\.m\.|s\.d\.)|median\s*(?:\+/-|±)\s*IQR|95%\s*CI)\s*\)"
+            r"|\+/-"
+            r")",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "sorting_instruction_on_canvas",
+        re.compile(r"\b(?:ordered|ranked|sorted)\s+by\b", re.IGNORECASE),
+    ),
+    (
+        "author_year_on_canvas",
+        re.compile(r"\bin\s+[A-Z][a-z]{2,}\s+(?:19|20)\d{2}\b"),
+    ),
+    (
+        "sample_ratio_parentheses",
+        re.compile(
+            r"\(\s*(?:\d+\s*/\s*\d+(?:\s+(?:mice|samples|patients|cohorts|replicates))?|#[0-9]+/\d+)\s*\)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "ascii_log2fc_or_spoiler_bracket",
+        re.compile(
+            r"(?:"
+            r"\blog2FC\b"
+            r"|\((?:[A-Z]\d+|Stage\s*\d+)\s+peak\)"
+            r"|\bn\.s\."
+            r")",
+            re.IGNORECASE,
+        ),
+    ),
+)
+VISIBLE_LABEL_CALL_RE = re.compile(
+    r"\b(?:labs|xlab|ylab|ggtitle|annotate|guide_legend|guide_colorbar|guide_colourbar|"
+    r"scale_(?:color|colour|fill|size|shape|linetype|alpha|x|y)_[A-Za-z0-9_]+|"
+    r"Legend|Heatmap|set_xlabel|set_ylabel|set_title|suptitle|xlabel|ylabel|title|legend|colorbar|set_label)\s*\(",
+    re.IGNORECASE,
+)
+VISIBLE_LABEL_KW_PREFIX_RE = re.compile(
+    r"(?:\b(?:title|label|labels|xlab|ylab|x|y|name|color|colour|fill|size|shape|linetype)\s*=\s*(?:c\s*\([^)]*)?)$",
+    re.IGNORECASE,
+)
 INPLACE_CHECK_RE = re.compile(
     r"\b(?:dim|head|tail|table|length|nrow|ncol|summary|str|print|cat|message|"
     r"value_counts|info|describe)\s*\(|\.(?:shape|columns|dtypes)\b|"
@@ -113,6 +191,126 @@ class Finding:
     severity: str
     rule: str
     message: str
+
+
+def _scan_unit_literals(
+    numbered_lines: list[tuple[int, str]],
+) -> tuple[str, list[dict[str, object]]]:
+    """扫描代码块中的所有字符串字面量，并保留原始文件行号；剥离注释避免误报。"""
+    unit_text = "\n".join(raw for _, raw in numbered_lines)
+    line_map = [ln_no for ln_no, _ in numbered_lines]
+    masked: list[str] = []
+    literals: list[dict[str, object]] = []
+    i = 0
+    n = len(unit_text)
+    line_idx = 0
+    while i < n:
+        ch = unit_text[i]
+        if ch == "\n":
+            masked.append("\n")
+            line_idx += 1
+            i += 1
+            continue
+        if ch == "#":
+            while i < n and unit_text[i] != "\n":
+                masked.append(" ")
+                i += 1
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            start = i
+            start_line = line_map[line_idx] if line_idx < len(line_map) else 1
+            i += 1
+            buf: list[str] = []
+            while i < n:
+                c = unit_text[i]
+                if c == "\\" and i + 1 < n:
+                    nxt = unit_text[i + 1]
+                    buf.append("\n" if nxt == "n" else nxt)
+                    if nxt == "\n":
+                        line_idx += 1
+                    i += 2
+                    continue
+                if c == quote:
+                    i += 1
+                    break
+                if c == "\n":
+                    line_idx += 1
+                buf.append(c)
+                i += 1
+            seg = unit_text[start:i]
+            masked.append("".join("\n" if c == "\n" else " " for c in seg))
+            literals.append({"start": start, "end": i, "line": start_line, "value": "".join(buf)})
+            continue
+        masked.append(ch)
+        i += 1
+    return "".join(masked), literals
+
+
+def _find_call_ranges(masked: str, call_re: re.Pattern[str]) -> list[tuple[int, int]]:
+    ranges: list[tuple[int, int]] = []
+    n = len(masked)
+    for m in call_re.finditer(masked):
+        depth = 1
+        i = m.end()
+        while i < n and depth > 0:
+            if masked[i] == "(":
+                depth += 1
+            elif masked[i] == ")":
+                depth -= 1
+            i += 1
+        ranges.append((m.start(), i))
+    return ranges
+
+
+def _check_nonstandard_plot_labels(
+    file_label: str,
+    numbered_lines: list[tuple[int, str]],
+) -> list[Finding]:
+    """逐 panel 硬拦截可见绘图标签与 plot legend 中的非 CNS 规范文案。"""
+    masked, literals = _scan_unit_literals(numbered_lines)
+    if not literals:
+        return []
+    seen_offsets: set[int] = set()
+    candidates: list[dict[str, object]] = []
+    for start, end in _find_call_ranges(masked, VISIBLE_LABEL_CALL_RE):
+        for lit in literals:
+            lit_start = int(lit["start"])  # type: ignore[arg-type]
+            if start <= lit_start < end and lit_start not in seen_offsets:
+                seen_offsets.add(lit_start)
+                candidates.append(lit)
+    for lit in literals:
+        lit_start = int(lit["start"])  # type: ignore[arg-type]
+        if lit_start in seen_offsets:
+            continue
+        prefix = masked[max(0, lit_start - 90):lit_start]
+        if VISIBLE_LABEL_KW_PREFIX_RE.search(prefix):
+            seen_offsets.add(lit_start)
+            candidates.append(lit)
+
+    out: list[Finding] = []
+    seen_hits: set[tuple[int, str, str]] = set()
+    for lit in candidates:
+        val = " ".join(str(lit["value"]).split())
+        if not val:
+            continue
+        ln_no = int(lit["line"])  # type: ignore[arg-type]
+        for cat, rx in NONSTANDARD_PLOT_LABEL_PATTERNS:
+            m = rx.search(val)
+            if m:
+                key = (ln_no, cat, m.group(0).lower())
+                if key not in seen_hits:
+                    seen_hits.add(key)
+                    out.append(
+                        Finding(
+                            file_label,
+                            ln_no,
+                            "FAIL",
+                            "plot_nonstandard_legend_or_axis_text",
+                            f"图内 plot legend / 坐标轴 / 标题出现非 CNS 规范文案（{cat}: '{m.group(0)}'），请改为简短规范学术英语并将统计/筛选定义移入图外 figure legend",
+                        )
+                    )
+    return out
 
 
 def _strip_quotes_and_comment(line: str) -> str:
@@ -306,6 +504,8 @@ def _audit_code_unit(
             has_compute_signal = True
         if PYTHON_CLI_MARKER_RE.search(code_only):
             has_cli_marker = True
+
+    findings.extend(_check_nonstandard_plot_labels(file_label, numbered_lines))
 
     if has_cli_marker or len(active_lines) >= 300:
         findings = [f for f in findings if f.rule != "excessive_oop_wrapper"]

@@ -377,6 +377,53 @@ class AuditBioScriptTests(unittest.TestCase):
             self.assertIn(("ml_tune.py", "monolith_compute_and_plot_no_checkpoint", "FAIL"), rules_by_file)
             self.assertIn(("multi_general.R", "multi_rate_limiting_stages_serialized", "WARN"), rules_by_file)
 
+    def test_nonstandard_plot_legend_and_axis_text_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_r = root / "bad_legend.R"
+            bad_r.write_text(
+                "# 绘图反例：图内图例与坐标轴含脚本拼接、内部缩写、误差棒定义、排序说明与样本比例\n"
+                "library(ggplot2)\n"
+                "p <- ggplot(df, aes(avg_log2FC, pct)) +\n"
+                "  labs(\n"
+                "    x = 'Subtypes ordered by score',\n"
+                "    y = 'Factor loading (mean +/- SE)',\n"
+                "    color = 'Stage 2 tissue source'\n"
+                "  ) +\n"
+                "  scale_color_manual(labels = c('KO + expr + regulon', 'Positive (3/3)'))\n"
+                "ggsave('bad.pdf', p, device = grDevices::cairo_pdf)\n",
+                encoding="utf-8",
+            )
+            bad_py = root / "bad_legend.py"
+            bad_py.write_text(
+                "# Python 绘图反例：单位冲突与内部缩写图例\n"
+                "import matplotlib.pyplot as plt\n"
+                "plt.rcParams['pdf.fonttype'] = 42\n"
+                "fig, ax = plt.subplots()\n"
+                "ax.set_ylabel('Fraction of cells (%)')\n"
+                "ax.legend(title='Mean logCP10K')\n"
+                "fig.savefig('bad.pdf')\n",
+                encoding="utf-8",
+            )
+            good_r = root / "good_legend.R"
+            good_r.write_text(
+                "# 规范 CNS 图内图例与合法生物符号不得误报\n"
+                "library(ggplot2)\n"
+                "p <- ggplot(df, aes(avg_log2FC, pct)) +\n"
+                "  labs(y = 'Proportion (%)', color = 'Cell type') +\n"
+                "  scale_color_manual(labels = c('CD4+ T cells', 'Average expression', 'Other cells'))\n"
+                "ggsave('good.pdf', p, device = grDevices::cairo_pdf)\n",
+                encoding="utf-8",
+            )
+            r_hits = [f for f in audit_mod.audit_target(bad_r) if f.rule == "plot_nonstandard_legend_or_axis_text"]
+            py_hits = [f for f in audit_mod.audit_target(bad_py) if f.rule == "plot_nonstandard_legend_or_axis_text"]
+            good_hits = audit_mod.audit_target(good_r)
+            self.assertGreaterEqual(len(r_hits), 5)
+            self.assertTrue(all(f.severity == "FAIL" for f in r_hits))
+            self.assertGreaterEqual(len(py_hits), 2)
+            self.assertTrue(all(f.severity == "FAIL" for f in py_hits))
+            self.assertEqual(good_hits, [])
+
 
 if __name__ == "__main__":
     unittest.main()

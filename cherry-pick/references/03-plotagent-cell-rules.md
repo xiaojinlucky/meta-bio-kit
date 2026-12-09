@@ -10,7 +10,7 @@
   - 所有绘图指标必须来自顶刊通用定义或分析包原生输出，严禁 AI 擅自发明无文献背书的复合评分或自造内部缩写轴标（如 `XX gain`、未经文献核实的亚群自造绰号）；
   - 严禁把不同生物学层级（一级大类 vs 二级亚类）、不同统计单位（样本级 vs 细胞级）、不同实体品类（细胞比例 vs 单基因 vs NMF 程序 vs TF 活性 vs 通讯强度）或不同量纲（表达量 vs 阳性率、各自除以最大值强压 `0–1` 同轴）混画在同一张图内；不同层级的证据拆分为独立单图，在工作台连续流中按因果先后串联。
 - **严禁画布底部或边角出现方法/筛选/后端注脚文字**：禁止在图内任何位置写入筛选漏斗、阈值说明、截断说明、先验缺口或来源注脚（例如 `Target pool: ...`、`Not in prior: ...`、`score >= 0.5`、`clipped to 0.5–99.5%`、`ranked by ...`、`Bottom n values are ...`、`158 up -> 21 -> 4`、`* Contact-dependent` 等）。
-- **严禁暴露后端处理词与过度防御元素**：严格区分**图内图例（`plot legend`：色条/点径/分类键）**与**图外图注（`figure legend / caption`）**；坐标轴、细胞名、分组名与 `plot legend` 只用简短规范 CNS 英文生物学名称（禁止 `QC_`、`raw_v2`、`post_basic`、`in-sample`、`KO + K3 expr + regulon`、`K2 pancreas source`、`Mean logCP10K` 等脚本拼接串、过程词、脚本名或临时编号）；严禁主动塞入无关的“应激对照行”、`Not evaluated` 灰格、组内稀疏样本空心点/叉号，或把未达显著的探索性阴性结果摆上主图。误差棒定义、排序说明与必要局限如实写入图外 `figure legend` 或方法，缺失、未检验与真实零值保持语义清晰。
+- **逐 Panel `plot legend` 与坐标轴文案硬性门禁（`no_nonstandard_plot_legend_or_axis_text` / `code_no_nonstandard_plot_legend_or_axis_text`，强制阻断）**：严格区分**图内图例（`plot legend`：色条/点径/分类键）**与**图外图注（`figure legend / caption`）**；每张 Panel 的坐标轴、分面条、细胞名、分组名与 `plot legend` 只用简短规范 CNS 英文（如 `Average expression`、`Percent expressed`、`Percentage`、`Proportion (%)`、`GeneActivity (Z-score)`），**源码与 PDF 双端硬拦截**脚本拼接串（`KO + expr + regulon`、`KO + expr only`）、阶段过程词与内部缩写（`Stage 2 tissue source`、`Mean logCP10K`、`Detected (%)`、`QC_`、`raw_v2`、`post_basic`、`in-sample`）、`Fraction ... (%)` 单位冲突、轴/图例上的误差棒/CI/排序/作者年份/样本比例括号（`mean +/- SE`、`95% CI`、`ordered by`、`in Smith 2025`、`(3/3)`）及剧透括号（`(S2 peak)`）；条目或轴标已自明时省略冗余顶部大标题与图例标题。同时严禁主动塞入无关的“应激对照行”、`Not evaluated` 灰格、组内稀疏样本空心点/叉号，或把未达显著的探索性阴性结果摆上主图。误差棒定义、排序说明与必要局限如实写入图外 `figure legend` 或方法，缺失、未检验与真实零值保持语义清晰。
 - **单图单 Panel 独立输出**：不同指标或不同分析读出分别导出为独立单图，图内不加 A/B/C 二层分图号，不在绘图脚本内硬拼多 Panel（同一指标共用坐标轴与图例的分面可保留，分面仅写组名）。
 
 ## 2. 可视化三层有序降级梯队（禁止降级为粗糙自画图）
@@ -55,7 +55,7 @@ python <技能目录>/scripts/check_plot_spec.py <plot_spec.json>
 python <技能目录>/scripts/lint_figure_pdf.py <候选.pdf> --code <绘图脚本>
 ```
 
-出现 `BLOCK` 项（如字号低于 7 pt、使用 `showtext`、画布超宽、命中画布底部方法注脚、**四周无效白边超标 `no_excessive_whitespace`（单边 > 10% 或外框空白面积 > 22%）**）必须先修复再交付：优先在绘图脚本中收紧外边距（Matplotlib `bbox_inches="tight", pad_inches=0.04`、ggplot2 `plot.margin = margin(3,3,3,3,"pt")`、R base/igraph/CellChat `par(mar=c(0.4,0.4,1.2,0.4))`），若导出物仍带大面积无效白边，直接运行 `lint_figure_pdf.py <候选.pdf> --trim --sync-png`（或 `python -m plotagent.trim_whitespace <候选.pdf> --sync-png`，底层优先调用开源成熟工具 `pdfCropMargins`）无损重设 PDF `MediaBox`/`CropBox`（保留 4 pt 均匀呼吸边与矢量文字层，并同步重渲 300 dpi 紧边 PNG），禁止靠缩字或隐藏标签绕过。
+出现 `BLOCK` 项（含 **逐 Panel 必过硬门禁 `no_nonstandard_plot_legend_or_axis_text` / `code_no_nonstandard_plot_legend_or_axis_text`**、字号低于 7 pt、使用 `showtext`、画布超宽、命中画布底部方法注脚 `no_canvas_method_footnote`、**四周无效白边超标 `no_excessive_whitespace`（单边 > 10% 或外框空白面积 > 22%）**）必须先修复再交付：优先在绘图脚本中修正图内 `plot legend`/轴标文案并收紧外边距（Matplotlib `bbox_inches="tight", pad_inches=0.04`、ggplot2 `plot.margin = margin(3,3,3,3,"pt")`、R base/igraph/CellChat `par(mar=c(0.4,0.4,1.2,0.4))`），若导出物仍带大面积无效白边，直接运行 `lint_figure_pdf.py <候选.pdf> --trim --sync-png`（底层优先调用开源成熟工具 `pdfCropMargins`）无损重设 PDF `MediaBox`/`CropBox`（保留 4 pt 均匀呼吸边与矢量文字层，并同步重渲 300 dpi 紧边 PNG），禁止靠缩字或隐藏标签绕过。
 
 2. **独立视觉与口径 7 维审查**：按 [多角色协作协议](01-literature-and-roles.md#4-三档自适应协作降级宿主中立) 调度独立上下文的审稿人视角，同时打开**我方成品 PNG** 与**核心骨架论文原 Figure（或 Tier 2 所选 SFL/PlotAgent 图鉴模板预览图）**，逐项核查 7 个维度并输出修改清单：
    1. 线条粗细与描边规范；

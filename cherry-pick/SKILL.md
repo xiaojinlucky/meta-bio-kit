@@ -66,7 +66,7 @@ python <技能目录>/scripts/build_workbench.py --config <课题工作台目录
 
 1. **无偏筛选漏斗与单 Panel 独立输出**：以阶段 2 胜出的合法维度作为全集客观排序入口，保留完整上下游漏斗；每个 Panel 独立导出 300 dpi PNG 与可编辑矢量 PDF（图内不加 A/B/C、不拼多图、不塞防御性无关对照或画布底部方法注脚）。
 2. **严格按三层有序降级梯队出图，并前置核对层级与单位**：动笔画正式终图前，先填最小 `plot_spec.json` 并运行 `python <技能目录>/scripts/check_plot_spec.py <spec.json>` 核查生物学层级、统计单位、汇总单位与视觉来源；优先 Tier 1（1:1 复刻锁定核心文献对应 Panel 的图型、布局与分析包原生出图）；受数据结构或包限制无法复刻时，走 Tier 2（SFL 统一图鉴索引库与 SCOP/OmicVerse 等主分析包自带配套可视化同等优先）；严禁直接退化成粗糙自画图。
-3. **程序质检与独立 7 维审图闭环**：先跑轻量 PDF 质检脚本（环境已装更完整质检工具时优先调用；调整本技能规则后可跑 `scripts/run_regression_checks.py` 复测 16 道历史翻车固定考题）：
+3. **逐 Panel 硬性门禁（`plot legend` / 轴标规范 + PDF 质检）与独立 7 维审图**：每张 Panel 导出后必须通过 `lint_figure_pdf.py`（环境已装完整质检工具时优先调用），**硬性拦截** `no_nonstandard_plot_legend_or_axis_text` / `code_no_nonstandard_plot_legend_or_axis_text`（严格区分图内 `plot legend` 与图外 `figure legend / caption`，严禁脚本拼接串、内部缩写、误差棒/排序/作者年份/样本比例括号与 `Fraction (%)` 单位冲突，自明时省去冗余顶部主标题与图例标题）、`no_canvas_method_footnote` 与 `no_excessive_whitespace`（调整本技能规则后跑 `scripts/run_regression_checks.py` 复测全部固定回归考题）：
 
 ```text
 python <技能目录>/scripts/lint_figure_pdf.py <候选.pdf> --code <绘图脚本>

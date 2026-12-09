@@ -69,7 +69,47 @@ VALID_PROVENANCE = {
 INTERNAL_LABEL_PATTERNS = [
     re.compile(r"\b(?:NI|CZM)\s*\+\s*(?:CZM|NI)\b", re.IGNORECASE),
     re.compile(r"\b[A-Z]{2,5}\+[A-Z]{2,5}\s+gain\b", re.IGNORECASE),
-    re.compile(r"\b(?:raw_v\d+|post_basic|in-sample|QC_[A-Za-z0-9]+|Step0?\d+[a-z]?|tmp_[A-Za-z0-9]+)\b", re.IGNORECASE),
+    re.compile(r"\b(?:raw_v\d+|post[\s_-]?basic|in-sample|preselector|QC_[A-Za-z0-9]+|Step0?\d+[a-z]?|tmp_[A-Za-z0-9]+|is_kept|flag_pass)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:KO|WT|KD|OE)\s*\+\s*(?:[A-Za-z0-9_]+\s+){0,2}(?:expr(?:ession)?|regulon|DEGs?|TFs?|score|filter|only)\b"
+        r"|\bexpr(?:ession)?\s*\+\s*(?:regulon|KO|WT|DEGs?|TFs?)\b|\+\s*regulon\b"
+        r"|\bMean\s+logCP10K\b|\bDetected\s*\(%\)|\b(?:Pct|Avg)\.?\s+expr(?:essed|ession)?\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\b(?:[A-Z]\d+|Stage\s*\d+)\s+[A-Za-z]+\s+source\b", re.IGNORECASE),
+]
+
+NON_CNS_AXIS_OR_CANVAS_PATTERNS = [
+    (
+        "no_errorbar_def_on_axis",
+        re.compile(r"\(\s*(?:mean\s*(?:\+/-|±)\s*(?:SE|SEM|SD|s\.e\.m\.|s\.d\.)|median\s*(?:\+/-|±)\s*IQR|95%\s*CI)\s*\)", re.IGNORECASE),
+        "误差棒/置信区间定义（mean ± s.e.m. / 95% CI）应写入图外 figure legend，不要塞进坐标轴或 plot legend",
+    ),
+    (
+        "no_sorting_instruction_on_axis",
+        re.compile(r"\b(?:ordered|ranked|sorted)\s+by\b", re.IGNORECASE),
+        "排序规则（ordered/ranked/sorted by ...）应写入图外 figure legend，不要塞进坐标轴或 plot legend",
+    ),
+    (
+        "no_author_year_on_canvas",
+        re.compile(r"\bin\s+[A-Z][a-z]{2,}\s+(?:19|20)\d{2}\b"),
+        "外部文献作者年份（如 in Smith 2025）应写入图外 figure legend，不要写进图内主标题或轴标",
+    ),
+    (
+        "no_ascii_math_or_spoiler_on_canvas",
+        re.compile(r"\+/-|\blog2FC\b|\bn\.s\.|\be-0[3-9]\b|\((?:[A-Z]\d+|Stage\s*\d+)\s+peak\)", re.IGNORECASE),
+        "图面禁出现 ASCII 数学/统计写法（+/-、log2FC、e-05、n.s.）或剧透括号（如 (S2 peak)），请改规范排版符号并去剧透",
+    ),
+    (
+        "no_sample_ratio_parentheses",
+        re.compile(r"\(\s*(?:\d+\s*/\s*\d+(?:\s+(?:mice|samples|patients|cohorts|replicates))?|#[0-9]+/\d+)\s*\)", re.IGNORECASE),
+        "图面、轴标与图内图例严禁追加样本比例括号（如 (3/3)、(4/4)），请移入图外 figure legend",
+    ),
+    (
+        "no_fraction_percent_unit_conflict",
+        re.compile(r"\bFraction\b[^()\n]{0,40}\(%\)", re.IGNORECASE),
+        "Fraction（0–1 量纲）与 (%)（0–100% 量纲）冲突，0–100% 占比请统一改写为 Proportion (%)",
+    ),
 ]
 
 DEFENSIVE_LABEL_PATTERNS = [
@@ -296,15 +336,21 @@ def validate_plot_spec(spec: dict[str, Any]) -> dict[str, Any]:
                 "detail": "禁止把未达显著的探索性阴性结果直接摆上主图（必要时留源表或附图说明）",
             })
 
-    # 4. Label cleanliness (internal shorthand & defensive control clutter)
+    # 4. Label cleanliness (internal shorthand, non-CNS canvas text & defensive control clutter)
     for lbl in _collect_text_labels(spec):
         for pat in INTERNAL_LABEL_PATTERNS:
             if pat.search(lbl):
                 blocks.append({
                     "rule": "no_internal_or_shorthand_label",
-                    "detail": f"图面文字命中内部缩写或后端词：'{lbl}'",
+                    "detail": f"图面文字命中内部缩写、脚本拼接串或后端词：'{lbl}'",
                 })
                 break
+        for rule_id, pat, msg in NON_CNS_AXIS_OR_CANVAS_PATTERNS:
+            if pat.search(lbl):
+                blocks.append({
+                    "rule": rule_id,
+                    "detail": f"{msg}（命中：'{lbl}'）",
+                })
         if is_manuscript:
             for pat in DEFENSIVE_LABEL_PATTERNS:
                 if pat.search(lbl):
