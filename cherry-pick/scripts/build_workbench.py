@@ -66,14 +66,35 @@ CIRCLED_NUM_RX = re.compile(r"[①②③④⑤⑥⑦⑧⑨⑩]")
 CIRCLED_SPLIT_RX = re.compile(r"(?=[①②③④⑤⑥⑦⑧⑨⑩])")
 PAREN_NUM_SPLIT_RX = re.compile(r"(?:^|(?<=[；;。:\s]))(?=[（(][1-9][）)])")
 
-# 翻译腔与 AI 味高频违和词提示
+# 翻译腔与 AI 味高频违和词提示（覆盖死物配活人动词、单字压动词、翻译腔、生造黑话）
 AI_COPY_SMELL_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"柱\s*[0-9一二三四五六七八九十]+"), "「柱 N」是英文 Pillar 的生硬直译，请改为中文科研常用的「第 1 部分 / 第 2 部分」"),
     (re.compile(r"(?:受体|预存)门控"), "非离子通道语境禁用「门控」（gating 直译），请改为「受体筛选 / 预存受体」"),
     (re.compile(r"聚类的?粒度"), "「粒度」是 granularity 直译，中文生信规范用「分辨率」"),
-    (re.compile(r"(?:^|[\s：:，,（(|])(?:锁|锚)\s*[A-Za-z][A-Za-z0-9_-]*"), "避免硬压单字动词（如「锁 GeneX」），请补回正常动宾如「筛选出 / 找出 / 指向」"),
-    (re.compile(r"(?:纯单敲|(?<!亚群)(?<!细胞)(?<!群)内重编程|立项锚点|主线卡位|证据链联动|全流程口径)"), "避免生造拼词或中台黑话，请改为日常科研表达（如「单 TF 虚拟敲除」「亚群内重编程」「研究起点」「相关图」「分析方法」）"),
+    (re.compile(r"工作方式是提供"), "英文句式直译，建议改为「主要通过……发挥作用」"),
+    (re.compile(r"(?:^|[\s：:，,（(|])(?:锁|锚)\s*[A-Za-z][A-Za-z0-9_-]*"), "避免把名词硬压成单字动词（如「锁 GeneX」），请补回正常动宾如「筛选出 / 找出 / 指向」"),
+    (re.compile(r"(?:窒息|扼杀)了.{0,8}(?:呼吸|咽喉)|(?:织进|拧成|撬动|撕开|倒逼|赋能).{0,10}(?:主线|论点|重塑|缺口|机制|分析|研究)"), "避免给无生命对象配活人动作动词或空洞口号词，请按顺畅的因果逻辑直白表述"),
+    (re.compile(r"(?:纯单敲|(?<!亚群)(?<!细胞)(?<!群)内重编程|立项锚点|主线卡位|证据链联动|全流程口径|双料门禁|防漂移闭环|锚点块|脱敏底账|降级梯队|立骨架|定终图|探阳性)"), "避免生造拼词或内部黑话，请改为日常直白的科研表达（如「单 TF 虚拟敲除」「亚群内重编程」「研究起点」「相关图」「分析方法」）"),
 ]
+
+# 常见高门槛生信/统计陌生术语：首次在页面出现时需在 term_notes 或紧邻正文给出大白话解释
+JARGON_EXPLAIN_TERMS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("Kitagawa–Oaxaca 分解", re.compile(r"Kitagawa|Oaxaca", re.I)),
+    ("pseudobulk（伪批量）", re.compile(r"\bpseudobulk\b", re.I)),
+    ("cNMF", re.compile(r"\bcNMF\b")),
+    ("CellOracle", re.compile(r"\bCellOracle\b", re.I)),
+    ("NicheNet", re.compile(r"\bNicheNet\b", re.I)),
+    ("LIANA", re.compile(r"\bLIANA\+?\b")),
+    ("SCENIC / regulon", re.compile(r"\b(?:SCENIC|regulon)\b", re.I)),
+    ("Ro/e", re.compile(r"\bRo/e\b")),
+    ("hdWGCNA", re.compile(r"\bhdWGCNA\b", re.I)),
+    ("GSVA / ssGSEA", re.compile(r"\b(?:GSVA|ssGSEA)\b")),
+    ("BayesPrism", re.compile(r"\bBayesPrism\b", re.I)),
+    ("inferCNV", re.compile(r"\binferCNV\b", re.I)),
+)
+PLAIN_EXPLAIN_CUE_RX = re.compile(
+    r"(?:说白了|也就是|换句话说|意思是|通俗|简单说|简单来说|拆成|指的是|是指|用来|把.{1,16}(?:拆|分|算|合|压)|[（(][^）)\n]{4,50}[）)])"
+)
 
 BASE_THEME_CSS = """/* Standalone base theme tokens (blueprint drafting default; zero external runtime dependency) */
 :root{
@@ -640,11 +661,17 @@ def _extract_lead_sentence(text: str, max_len: int = 95) -> tuple[str, str]:
     return s[:cut].rstrip("，,；; ") + "…", s
 
 
-def _check_ai_copy_smells(texts: list[tuple[str, str]]) -> None:
-    """排查典型翻译腔（如 Pillar -> 柱 N、granularity -> 粒度、gating -> 门控）与生硬 AI 拼词并输出提醒。"""
+def _check_ai_copy_smells(
+    texts: list[tuple[str, str]],
+    explained_terms: set[str] | None = None,
+) -> None:
+    """排查典型翻译腔、AI 味六大高频违和点（含超级长难句）与首次出现未解释的陌生术语。"""
     seen: set[tuple[str, str]] = set()
+    seen_long_loc: set[str] = set()
+    explained_joined = " ".join(explained_terms or set())
+
     for loc, txt in texts:
-        if not txt:
+        if not txt or loc.startswith(("ref:", "reference:")) or ":figure_note" in loc:
             continue
         for rx, advice in AI_COPY_SMELL_RULES:
             m = rx.search(txt)
@@ -655,6 +682,98 @@ def _check_ai_copy_smells(texts: list[tuple[str, str]]) -> None:
                 continue
             seen.add(key)
             print(f"WARN: AI_COPY_SMELL [{loc}] 命中 {m.group(0)!r}：{advice}", file=sys.stderr)
+
+        if loc not in seen_long_loc and ":method_note" not in loc:
+            for sent in re.split(r"[。！？\n]+", txt):
+                s_clean = sent.strip()
+                if len(s_clean) > 110 and "；" not in s_clean and ";" not in s_clean:
+                    seen_long_loc.add(loc)
+                    print(
+                        f"WARN: AI_COPY_SMELL [{loc}] 单句长 {len(s_clean)} 字（建议拆成两三句短话，让读者一眼看懂）：{s_clean[:36]}…",
+                        file=sys.stderr,
+                    )
+                    break
+
+    full_prose = "\n".join(
+        txt for loc, txt in texts if txt and not loc.startswith(("ref:", "reference:")) and ":figure_note" not in loc
+    )
+    for label, rx in JARGON_EXPLAIN_TERMS:
+        if rx.search(explained_joined):
+            continue
+        m = rx.search(full_prose)
+        if not m:
+            continue
+        win_start = max(0, m.start() - 35)
+        win_end = min(len(full_prose), m.end() + 55)
+        window = full_prose[win_start:win_end]
+        if not PLAIN_EXPLAIN_CUE_RX.search(window):
+            print(
+                f"WARN: UNEXPLAINED_TERM 检测到专业术语 {label} 但未在首次出现处或 term_notes 中找到大白话解释；"
+                "请补一句人话说明它是什么、用来回答什么问题，别让读者自己去查",
+                file=sys.stderr,
+            )
+
+
+def _render_how_to_read_box(
+    how_to_read: str,
+    raw_terms: Any,
+    pcode: str,
+    sid: str,
+    has_image: bool,
+    allow_missing_bio: bool,
+    leak_check_pool: list[tuple[str, str]],
+    explained_terms: set[str],
+) -> tuple[str, str, list[dict[str, str]]]:
+    """师兄带读区（怎么看这张图 + 陌生名词大白话速查），默认常显、永不折叠隐藏。"""
+    guide = (how_to_read or "").strip()
+    term_rows: list[str] = []
+    pub_terms: list[dict[str, str]] = []
+    if isinstance(raw_terms, list):
+        for idx, item in enumerate(raw_terms):
+            if not isinstance(item, dict):
+                continue
+            term = str(item.get("term") or item.get("name") or "").strip()
+            plain = str(item.get("plain") or item.get("explain") or item.get("meaning") or "").strip()
+            if not term or not plain:
+                continue
+            leak_check_pool.append((f"step:{sid}:term_notes[{idx}].term", term))
+            leak_check_pool.append((f"step:{sid}:term_notes[{idx}].plain", plain))
+            explained_terms.add(f"{term} {plain}")
+            pub_terms.append({"term": term, "plain": plain})
+            term_rows.append(
+                '<div class="rv-term-item">'
+                f'<span class="rv-term-name">{html.escape(term)}</span>'
+                f'<span class="rv-term-plain">{render_inline_md(plain)}</span></div>'
+            )
+
+    if guide:
+        leak_check_pool.append((f"step:{sid}:how_to_read", guide))
+    elif has_image and not allow_missing_bio:
+        print(
+            f"WARN: MISSING_HOW_TO_READ: {pcode} ({sid}) 缺少「怎么看这张图」（how_to_read）；"
+            "请像师兄师姐带看图一样，用大白话写清横纵轴/颜色代表什么、目光先看哪里，以及陌生概念的含义",
+            file=sys.stderr,
+        )
+
+    if not guide and not term_rows:
+        return "", "", pub_terms
+
+    body_html = ""
+    if guide:
+        lead, items = _split_numbered_items(guide)
+        if len(items) >= 2:
+            lead_p = f"<p>{render_inline_md(lead)}</p>" if lead else ""
+            body_html = f'<div class="rv-guide-body">{lead_p}{_render_scan_list(items)}</div>'
+        else:
+            body_html = f'<div class="rv-guide-body">{render_paragraphs(guide)}</div>'
+
+    terms_html = f'<div class="rv-term-list" aria-label="名词解释">{"".join(term_rows)}</div>' if term_rows else ""
+    box_html = (
+        '<div class="rv-guide-box" data-guide-mode="mentor">'
+        '<div class="rv-guide-head">怎么看这张图</div>'
+        f'{body_html}{terms_html}</div>'
+    )
+    return box_html, guide, pub_terms
 
 
 def _render_scan_list(items: list[str]) -> str:
@@ -1060,6 +1179,7 @@ def build_html(
     auto_p_idx = 1
     step_count = 0
     bio_errors: list[str] = []
+    explained_terms: set[str] = set()
 
     for nd in unified_nodes:
         mid = nd["node_id"]
@@ -1076,9 +1196,18 @@ def build_html(
             f'<button type="button" data-wt-module="{html.escape(mid)}" data-wt-target="{html.escape(nd_steps[0]["step_id"])}">{html.escape(nd["nav_label"])}</button>'
         ]
         nd_has_ms = any(resolve_card_role(st)[1] for st in nd_steps)
+        bio_thesis = str(nd.get("bio_thesis") or nd.get("node_guide") or "").strip()
+        if bio_thesis:
+            leak_check_pool.append((f"node:{mid}:bio_thesis", bio_thesis))
+        thesis_html = (
+            f'<div class="wt-node-thesis"><span class="wt-node-thesis-tag">本节带读</span>'
+            f'<p>{render_inline_md(bio_thesis)}</p></div>'
+            if bio_thesis
+            else ""
+        )
         stream_cards.append(
             f'<div class="wt-module-banner" data-has-ms="{"true" if nd_has_ms else "false"}">'
-            f'<h3>{html.escape(nd["title"])}{nd_status_pill}</h3></div>'
+            f'<h3>{html.escape(nd["title"])}{nd_status_pill}</h3>{thesis_html}</div>'
         )
         pub_steps: list[dict[str, Any]] = []
 
@@ -1149,24 +1278,30 @@ def build_html(
             what_check = str(st.get("what_to_check", "")).strip()
             obs_text = str(st.get("observation", "")).strip()
             next_link = str(st.get("next_link", "")).strip()
+            how_to_read_raw = str(st.get("how_to_read") or st.get("guide") or "").strip()
+            reading = str(st.get("reading", "")).strip()
+            effective_how_to_read = how_to_read_raw or reading
+            reading_consumed = (not how_to_read_raw) and bool(reading)
+
             if what_check:
                 leak_check_pool.append((f"step:{sid}:what_to_check", what_check))
-                if len(what_check) > 140:
-                    print(
-                        f"WARN: {pcode} ({sid}) 的 what_to_check 长度 {len(what_check)} 字（建议 <= 120 字直说分析目的，样本数与配色参数放入 method_note）",
-                        file=sys.stderr,
-                    )
+                body_parts.append(
+                    '<div class="rv-lead-why">'
+                    '<span class="rv-why-tag">分析目的</span>'
+                    f'<p class="rv-why-val">{render_inline_md(what_check)}</p></div>'
+                )
             if obs_text:
                 leak_check_pool.append((f"step:{sid}:observation", obs_text))
-                if len(obs_text) > 220 and not st.get("key_metrics"):
+                if len(obs_text) > 260 and not st.get("key_metrics"):
                     print(
-                        f"WARN: {pcode} ({sid}) 的 observation 长度 {len(obs_text)} 字（已自动折叠详述，建议将高频数字改写进 key_metrics 条目以减轻阅读疲劳）",
+                        f"WARN: {pcode} ({sid}) 的 observation 长度 {len(obs_text)} 字（已自动折叠详述，建议把高频数字拆进 key_metrics 卡片）",
                         file=sys.stderr,
                     )
             if next_link:
                 leak_check_pool.append((f"step:{sid}:next_link", next_link))
 
-            if st.get("image"):
+            has_img = bool(st.get("image"))
+            if has_img:
                 uri, w, h = encode_image_data_uri((base_dir / st["image"]).resolve(), compress_max_w, quality)
                 fnote = str(st.get("figure_note", "")).strip()
                 leak_check_pool.append((f"step:{sid}:figure_note", fnote))
@@ -1175,6 +1310,19 @@ def build_html(
                 body_parts.append(
                     f'<figure class="am-figure"><img src="{uri}" width="{w}" height="{h}" alt="{html.escape(alt_txt)}">{cap_html}</figure>'
                 )
+
+            guide_box_html, pub_how_to_read, pub_term_notes = _render_how_to_read_box(
+                effective_how_to_read,
+                st.get("term_notes"),
+                pcode=pcode,
+                sid=sid,
+                has_image=has_img,
+                allow_missing_bio=allow_missing_bio,
+                leak_check_pool=leak_check_pool,
+                explained_terms=explained_terms,
+            )
+            if guide_box_html:
+                body_parts.append(guide_box_html)
 
             bio_box_html, bio_meaning = _render_and_validate_bio_meaning(
                 st.get("bio_meaning"),
@@ -1193,33 +1341,21 @@ def build_html(
             if kv_strip_html:
                 body_parts.append(kv_strip_html)
 
-            flow_rows: list[str] = []
-            if what_check:
-                flow_rows.append(
-                    '<div class="rv-flow-row">'
-                    '<span class="rv-flow-tag">分析目的</span>'
-                    f'<p class="rv-flow-val">{render_inline_md(what_check)}</p></div>'
-                )
+            if obs_text:
+                body_parts.append(_render_scannable_evidence(obs_text, "核心发现", "详细数据", inline_limit=200))
+
+            caution = str(st.get("caution", "")).strip()
+            if reading and not reading_consumed:
+                leak_check_pool.append((f"step:{sid}:reading", reading))
+                body_parts.append(render_paragraphs(reading))
+
             if next_link:
-                flow_rows.append(
+                body_parts.append(
+                    '<div class="rv-flow-strip">'
                     '<div class="rv-flow-row">'
                     '<span class="rv-flow-tag">下一步</span>'
-                    f'<p class="rv-flow-val">{render_inline_md(next_link)}</p></div>'
+                    f'<p class="rv-flow-val">{render_inline_md(next_link)}</p></div></div>'
                 )
-            if flow_rows:
-                body_parts.append(f'<div class="rv-flow-strip">{"".join(flow_rows)}</div>')
-
-            if obs_text:
-                body_parts.append(_render_scannable_evidence(obs_text, "核心发现", "详细数据", inline_limit=150))
-
-            reading = str(st.get("reading", "")).strip()
-            caution = str(st.get("caution", "")).strip()
-            if reading:
-                leak_check_pool.append((f"step:{sid}:reading", reading))
-                if len(reading) > 180 or ("①" in reading and "②" in reading):
-                    body_parts.append(_render_scannable_evidence(reading, "延伸读图", "详细读图", inline_limit=160))
-                else:
-                    body_parts.append(render_paragraphs(reading))
             if caution:
                 leak_check_pool.append((f"step:{sid}:caution", caution))
                 body_parts.append(_render_caution_block(caution, label="局限与注意"))
@@ -1236,7 +1372,7 @@ def build_html(
                     f'<span class="rv-code-badge rv-code-p-pre" data-plot-code="{html.escape(draft_code)}">{html.escape(draft_code)}</span>'
                     f'初版图</summary>'
                     f'<div class="source-drawer-body"><figure class="am-figure">'
-                    f'<img src="{d_uri}" width="{d_w}" height="{d_h}" alt="{html.escape(draft_code + " · 初版图")}">{d_cap}'
+                    f'<img src="{d_uri}" width="{d_w}" height="{d_h}" alt="{html.escape(draft_code + " 初版图")}">{d_cap}'
                     f'</figure></div></details>'
                 )
 
@@ -1268,7 +1404,7 @@ def build_html(
                     card_attrs.append(f'data-figure-id="{html.escape(fig_id)}"')
                 badge_cls = "rv-ms-badge rv-ms-badge-wetlab" if kind == "wetlab" else "rv-ms-badge"
                 badge_prefix = "待补实验" if kind == "wetlab" else "正图"
-                badge_text = f"{badge_prefix} · {fig_id}" if fig_id else badge_prefix
+                badge_text = f"{badge_prefix} {fig_id}" if fig_id else badge_prefix
                 role_badge_html = f'<span class="{badge_cls}" aria-label="{html.escape(badge_text)}">{html.escape(badge_text)}</span>'
                 ms_jump_items.append({
                     "step_id": sid,
@@ -1286,7 +1422,7 @@ def build_html(
             xref_html = ""
             if final_matches:
                 rcodes = [m["ref_panel_code"] for m in final_matches]
-                xref_html = f'<span class="rv-xref-badge" data-ref-codes="{html.escape(",".join(rcodes))}">对应 {html.escape(" · ".join(rcodes))}</span>'
+                xref_html = f'<span class="rv-xref-badge" data-ref-codes="{html.escape(",".join(rcodes))}">对应 {html.escape(" / ".join(rcodes))}</span>'
 
             chapter_txt = str(st.get("tutorial_chapter", "")).strip()
             chapter_html = f'<span class="wt-chapter-badge">{html.escape(chapter_txt)}</span>' if chapter_txt else ""
@@ -1322,6 +1458,8 @@ def build_html(
                 "figure_id": fig_id,
                 "ppt_content": ppt_content,
                 "ppt_takeaway": ppt_takeaway,
+                "how_to_read": pub_how_to_read,
+                "term_notes": pub_term_notes,
                 "bio_meaning": bio_meaning,
                 "key_metrics": pub_metrics,
                 "alias_ids": list(st.get("alias_ids") or []),
@@ -1384,7 +1522,7 @@ def build_html(
         for st in nd.get("steps") or []:
             smell_pool.append((f"step:{st['step_id']}:title", str(st.get("title", "")).strip()))
     smell_pool.extend(leak_check_pool)
-    _check_ai_copy_smells(smell_pool)
+    _check_ai_copy_smells(smell_pool, explained_terms=explained_terms)
 
     # 总览横幅（置顶于连续流开头：倒金字塔导语 + 按需折叠背景 + 双列路线表）
     ov = ui.get("overview") or {}
@@ -1613,7 +1751,8 @@ def scaffold_init(target_dir: Path) -> None:
                 "nav_label": "第 1 部分：全大类初筛",
                 "title": "第 1 部分：从全大类细胞找出目标亚群",
                 "status": "draft",
-                "why_this_tool": "采用与核心骨架文献一致的常规分析包完成全大类客观排序",
+                "bio_thesis": "这一节我们只解决一个最基础的问题：在疾病组织里，所有细胞大类中到底是谁的变化最明显？我们先确认每个阶段都采到了全部常见细胞（避免漏采造成的假象），再把所有细胞大类放在同一标准下排队，找出变化最突出的主角细胞，交给第 2 部分继续拆解。",
+                "why_this_tool": "沿用核心参考文献使用的常规分析包，保证排序标准和顶刊论文一致",
                 "tutorial_roadmap": ["全大类质量与分布核查", "全大类统一标准排序（入正图）"],
                 "tutorial_links": [],
                 "workflow_chain": "全大类对象 → 统一层级指标计算 → 确定目标亚群",
@@ -1623,24 +1762,29 @@ def scaffold_init(target_dir: Path) -> None:
                         "step_id": "panel-P1",
                         "code": "图1",
                         "step_no": "步骤 1.1",
-                        "title": "全大类细胞组成与覆盖度核查",
+                        "title": "所有细胞大类都采齐了，没有样本偏倚",
                         "tutorial_chapter": "教程第 1 节",
                         "tutorial_step_idx": 0,
                         "card_role": "process",
                         "is_manuscript_fig": False,
-                        "ppt_content": "各病理阶段全部一级细胞大类的样本覆盖与占比分布",
-                        "ppt_takeaway": "确认全大类谱系覆盖完整，后续排序不存在样本漏检偏倚",
-                        "what_to_check": "核对同一分类层级下各主群细胞覆盖度，确认无跳过对照群",
-                        "observation": "全部主要细胞谱系均有稳定覆盖，可进入下一步统一度量",
+                        "ppt_content": "不同疾病阶段里，各大类细胞在每个样本中的占比分布",
+                        "ppt_takeaway": "每个阶段都稳定测到了全部主要细胞，后面的差异不是漏采造成的",
+                        "what_to_check": "正式比较哪种细胞变化最大之前，我们先得排除一个常见坑：会不会某个阶段刚好少采了一类细胞，导致后面算出来的比例虚高？所以这一步先检查所有一级细胞大类在每个阶段里有没有完整测到。",
+                        "how_to_read": "横轴从左到右是不同的疾病阶段，纵轴是各大类细胞占总细胞数的比例，不同颜色代表不同的细胞大类。你只需要扫一眼每一根柱子：所有颜色在各个阶段里都稳定出现，没有哪一个阶段整块缺失，说明采样底子是干净的。",
+                        "term_notes": [
+                            {"term": "一级细胞大类", "plain": "把组织里所有细胞先按最粗的家族分类（比如上皮、成纤维、免疫细胞），避免还没看清全貌就先入为主只盯某一个小亚群。"}
+                        ],
+                        "observation": "全部主要细胞大类在各个阶段都有稳定覆盖，没有缺失组别，可以放心进入下一步比较。",
                         "key_metrics": [
-                            {"label": "覆盖谱系", "value": "全一级大类", "note": "无缺失组别"},
-                            {"label": "统计层级", "value": "同级可比", "note": "统一分母标准"},
+                            {"label": "覆盖范围", "value": "全一级大类", "note": "无缺失组别"},
+                            {"label": "比较前提", "value": "统一分母", "note": "每阶段采样均衡"},
                         ],
                         "bio_meaning": {
-                            "meaning": "确认各病理阶段所有一级细胞大类都被稳定采到，证明后续差异来自真实组织重塑而非细胞采样失衡。",
-                            "mainline_role": "为紧随其后的图2全大类客观排序确立公平基线；若缺少这一步，图2的富集结论容易被审稿人质疑为采样偏差。",
+                            "meaning_label": "质量基线",
+                            "meaning": "各个疾病阶段都稳定测到了全部常见细胞大类，说明后面看到的细胞比例变化来自真实的疾病改变，而不是取样或测序漏检造成的假象。",
+                            "mainline_role": "这一步给紧接着的图2兜底；如果没有先做这一步检查，审稿人很容易质疑图2里排第一的细胞只是因为样本没采齐。",
                         },
-                        "next_link": "进入图2 输出全大类无偏排序图",
+                        "next_link": "既然确认每个阶段的采样都很均衡，接下来自然要问：在所有这些细胞大类里，到底哪一类在生病后变化最剧烈？请看图2。",
                         "method_note": "在此写面向读者的样本量、统计单位与分母计算方式",
                         "matches": []
                     },
@@ -1648,29 +1792,29 @@ def scaffold_init(target_dir: Path) -> None:
                         "step_id": "panel-P2",
                         "code": "图2",
                         "step_no": "步骤 1.2",
-                        "title": "全大类同层级客观排序找出目标亚群",
+                        "title": "全大类统一排序，目标细胞群排第一",
                         "tutorial_chapter": "教程第 2 节",
                         "tutorial_step_idx": 1,
                         "card_role": "manuscript",
                         "is_manuscript_fig": True,
                         "figure_id": "Fig. 1A",
-                        "ppt_content": "全大类细胞在统一量纲下随疾病进展的变化幅度排序",
-                        "ppt_takeaway": "无偏确定目标主群为变化最显著的核心研究对象",
-                        "what_to_check": "在同一生物学层级和同一统计量纲下比较全部候选主群的变化幅度",
-                        "observation": "目标主群排序居首且与其余同级主群区分清晰",
+                        "ppt_content": "全部细胞大类在疾病进展中的变化幅度排序",
+                        "ppt_takeaway": "目标细胞群在所有大类中变化排第一，成为后续重点研究的主角",
+                        "what_to_check": "图1已经排除了漏采的问题。现在我们不靠主观猜测，直接把所有细胞大类放在同一把尺子下（同一变化幅度指标）一起排队，看看生病后到底是谁反应最强。",
+                        "how_to_read": "纵轴列出了组织里所有的细胞大类，横轴表示疾病组相对正常组的变化幅度，越往右说明变化越大。目光直接看最顶部突出向右的那一根，就是本课题变化最强的核心细胞群，而且它和排在后面的其他细胞拉开了明显距离。",
+                        "observation": "目标细胞群排在所有细胞大类的第 1 位，变化方向一致向上，明显高于其余同级细胞大类。",
                         "key_metrics": [
                             {"label": "排序位次", "value": "第 1 / 全大类"},
-                            {"label": "效应方向", "value": "单调上调", "note": "其余大类显著偏低"},
+                            {"label": "变化方向", "value": "持续升高", "note": "明显高于其余大类"},
                         ],
                         "bio_meaning": {
                             "meaning_label": "筛选定位",
-                            "meaning": "无偏同层级排序证明疾病微环境重塑高度聚焦于目标主群，而非全谱系细胞均匀漂移。",
-                            "rules_out": "排除先入为主挑选热门细胞群的主观偏倚，且与同层级其余大类形成清晰落差。",
-                            "mainline_role": "承接图1的均衡采样基线，正式确定全篇主角，为第 2 部分拆解其内部功能亚群分化与上游信号提供研究起点。",
+                            "meaning": "把全部细胞大类放在同一标准下公平比较后，疾病引起的变化主要集中在目标细胞群，而不是所有细胞一起随机波动。",
+                            "rules_out": "因为是所有大类一起参与排序，排除了“研究者一开始就偏心挑热门细胞”的质疑。",
+                            "mainline_role": "它顺着图1的采样检查正式找出整篇论文的主角细胞；接下来的第 2 部分，我们就会专门钻进这群细胞里面，看它内部细分出哪些功能亚群、以及是谁在背后驱动它变化。",
                         },
-                        "next_link": "沿核心文献 Fig. 1A→1F 纵向链进入第 2 部分的亚群细化",
-                        "reading": "**图上能看到什么：** 目标主群在全集比较中具有最清晰的正向富集。",
-                        "caution": "",
+                        "next_link": "现在我们已经找到变化最大的主角细胞群了，下一步要回答两个问题：这群细胞内部是不是都一样？又是谁发信号激活了它？这就是第 2 部分要拆解的内容。",
+                        "caution": "这一步只回答了“哪一大类细胞变化最大”，还没有拆开看它内部的细分亚群和上游驱动信号，这些都由第 2 部分来补齐。",
                         "method_note": "在此写面向读者的统计检验与多重检验校正方式",
                         "matches": []
                     }

@@ -393,6 +393,58 @@ def run_case(case: dict) -> tuple[bool, str]:
                 pdf_note = "source + real PDF verified"
             return True, f"per-panel plot legend/axis hard gate ({pdf_note})"
 
+    if kind == "mentor_walkthrough_guard":
+        with tempfile.TemporaryDirectory() as td:
+            wb_dir = Path(td) / "wb"
+            subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--init", str(wb_dir)],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            img1 = wb_dir / "previews" / "fig1.png"
+            img1.write_bytes(TINY_PNG_A)
+            cfg_path = wb_dir / "workbench.json"
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg["nodes"][0]["steps"][0]["image"] = "previews/fig1.png"
+            cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            out_ok = Path(td) / "mentor_ok.html"
+            p_ok = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--config", str(cfg_path), "--out", str(out_ok), "--shell", "standalone"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if p_ok.returncode != 0:
+                return False, f"mentor walkthrough starter failed: {p_ok.stderr[:240]}"
+            h = out_ok.read_text(encoding="utf-8")
+            for needle in ('class="rv-lead-why"', 'class="rv-guide-box"', 'class="rv-term-list"', "怎么看这张图", "本节带读"):
+                if needle not in h:
+                    return False, f"missing mentor walkthrough element {needle}"
+            if not (h.index('class="rv-lead-why"') < h.index('<figure class="am-figure">') < h.index('class="rv-guide-box"') < h.index('class="rv-bio-box"')):
+                return False, "wrong reading order: expected 分析目的 -> figure -> 怎么看这张图 -> 核心意义"
+
+            # 缺 how_to_read 的带图卡片提醒 MISSING_HOW_TO_READ；陌生术语未解释提醒 UNEXPLAINED_TERM
+            bad_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            bad_cfg["nodes"][0]["steps"][0].pop("how_to_read", None)
+            bad_cfg["nodes"][0]["steps"][0].pop("reading", None)
+            bad_cfg["nodes"][0]["steps"][0]["observation"] = "本图采用 Kitagawa–Oaxaca 加法分解得到 99.4% 结果。"
+            bad_cfg["nodes"][0]["bio_thesis"] = "我们把这四张图织进主线，撬动整个微环境重塑。"
+            p_bad_file = wb_dir / "bad_mentor.json"
+            p_bad_file.write_text(json.dumps(bad_cfg, ensure_ascii=False), encoding="utf-8")
+            p_bad = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--config", str(p_bad_file), "--out", str(Path(td) / "bad.html"), "--shell", "standalone"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            err = p_bad.stdout + "\n" + p_bad.stderr
+            if "MISSING_HOW_TO_READ" not in err or "UNEXPLAINED_TERM" not in err or "AI_COPY_SMELL" not in err:
+                return False, f"mentor checks missed warnings: {err[:280]}"
+            return True, "mentor reading order, MISSING_HOW_TO_READ, UNEXPLAINED_TERM & AI_COPY_SMELL verified"
+
     return False, f"unknown case kind: {kind}"
 
 

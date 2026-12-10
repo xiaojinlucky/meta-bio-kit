@@ -146,7 +146,22 @@ html[data-theme] .review-left .am-panel-head h2,html[data-theme] .review-right .
 .rv-ppt-tag::after{content:"｜";margin-left:4px;font-weight:400;color:var(--line-2,#d6dae1)}
 .rv-ppt-text{min-width:0;font-weight:500;color:var(--ink,#1b2430)}
 
-/* 核心意义与主线作用锚点块（紧随图件下方，1px 克制细框 + 2列直读，通用 2+1 论证结构） */
+/* 第 1 步引导：为什么做这一步（放在图片上方，先理清分析思路再看图） */
+.rv-lead-why{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 10px;align-items:baseline;margin:0 0 10px;padding:9px 12px;border:1px solid var(--line-2,#d6dae1);border-left:3px solid var(--accent,#1d5fbf);border-radius:3px;background:var(--paper,#ffffff)}
+.rv-why-tag{font:700 calc(12.2px * var(--rv-s,1))/1.5 var(--font-sans,system-ui,sans-serif);color:var(--accent,#1d5fbf);white-space:nowrap}
+.rv-why-val{margin:0!important;font-size:calc(14px * var(--rv-s,1))!important;line-height:1.72!important;color:var(--ink,#1b2430);min-width:0}
+
+/* 师兄带读区：紧贴图件正下方，默认展开永不折叠，手把手教怎么看图并解释陌生术语 */
+.rv-guide-box{margin:12px 0 12px;padding:11px 14px;border:1px solid var(--line-2,#d6dae1);border-left:3px solid var(--ink-2,#4b5563);border-radius:3px;background:var(--bg,#f6f8fb);color:var(--ink,#1b2430)}
+.rv-guide-head{margin:0 0 6px;font:700 calc(13px * var(--rv-s,1))/1.35 var(--font-sans,system-ui,sans-serif);color:var(--ink,#1b2430)}
+.rv-guide-body p{margin:0 0 7px!important;font-size:calc(13.8px * var(--rv-s,1))!important;line-height:1.74!important;color:var(--ink,#1b2430)}
+.rv-guide-body p:last-child{margin-bottom:0!important}
+.rv-term-list{margin:9px 0 0;padding-top:8px;border-top:1px dashed var(--line-2,#d6dae1);display:grid;gap:5px}
+.rv-term-item{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 9px;align-items:baseline;font-size:calc(13.2px * var(--rv-s,1));line-height:1.65}
+.rv-term-name{display:inline-flex;align-items:center;padding:1px 7px;border:1px solid var(--line-2,#d6dae1);border-radius:3px;background:var(--paper,#ffffff);color:var(--accent,#1d5fbf);font:650 calc(12px * var(--rv-s,1))/1.45 var(--font-sans,system-ui,sans-serif);white-space:nowrap}
+.rv-term-plain{min-width:0;color:var(--ink,#1b2430);word-break:break-word}
+
+/* 核心意义与主线作用锚点块（紧随带读区下方，1px 克制细框 + 2列直读） */
 .rv-bio-box{margin:12px 0 12px;padding:11px 14px;border:1px solid var(--accent,#1d5fbf);border-radius:3px;background:var(--accent-bg,#e8f0fc);color:var(--ink,#1b2430)}
 .rv-bio-head{margin:0 0 8px;font:700 calc(13px * var(--rv-s,1))/1.35 var(--font-sans,system-ui,sans-serif);letter-spacing:.02em;color:var(--accent,#1d5fbf)}
 .rv-bio-box p{margin:0!important;font-size:calc(13.8px * var(--rv-s,1))!important;line-height:1.7!important}
@@ -185,6 +200,11 @@ html[data-theme] .review-left .am-panel-head h2,html[data-theme] .review-right .
 .rv-detail-caution>summary{color:var(--ink-2,#4b5563)}
 .rv-caution-inline{margin:6px 0 10px!important;padding:6px 10px;border:1px solid var(--line-2,#d6dae1);border-radius:3px;background:var(--bg,#f6f8fb);font-size:calc(13px * var(--rv-s,1))!important;line-height:1.6!important;color:var(--ink-2,#4b5563)}
 
+/* 节点开头带读卡片（左栏每个部分标题下方直出） */
+.wt-node-thesis{margin:6px 0 4px;padding:10px 14px;border:1px solid var(--line-2,#d6dae1);border-radius:3px;background:var(--paper,#ffffff);font:calc(13.5px * var(--rv-s,1))/1.68 var(--font-sans,system-ui,sans-serif);color:var(--ink,#1b2430)}
+.wt-node-thesis-tag{display:inline-block;margin-bottom:4px;font-size:calc(12px * var(--rv-s,1));font-weight:700;letter-spacing:.02em;color:var(--accent,#1d5fbf)}
+.wt-node-thesis p{margin:0}
+
 /* 正文 */
 html[data-theme] .review-left .am-md,html[data-theme] .review-right .am-md{font-size:calc(14px * var(--rv-s,1));line-height:1.75}
 html[data-theme] .review-left .am-md p,html[data-theme] .review-left .am-md li,html[data-theme] .review-left .am-md blockquote,html[data-theme] .review-right .am-md p,html[data-theme] .review-right .am-md li,html[data-theme] .review-right .am-md blockquote{font-size:calc(14px * var(--rv-s,1));line-height:1.75}
@@ -212,7 +232,7 @@ html[data-theme] .review-left .am-md h3,html[data-theme] .review-left .am-md h4,
 .wt-ov-desc{min-width:0;color:var(--ink,#1b2430);font-variant-numeric:tabular-nums}
 .wt-overview-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line-2,#d6dae1);font-size:calc(12.5px * var(--rv-s,1));color:var(--ink-2,#4b5563);font-variant-numeric:tabular-nums}
 @media(max-width:780px){
- .wt-ov-row,.rv-flow-row,.rv-bio-row{grid-template-columns:minmax(0,1fr);gap:3px}
+ .wt-ov-row,.rv-flow-row,.rv-bio-row,.rv-lead-why,.rv-term-item{grid-template-columns:minmax(0,1fr);gap:3px}
 }
 .wt-module-banner{margin:30px 0 14px;padding:14px 0 0;border:0;border-top:2px solid var(--ink,#24231f);background:none}
 .wt-module-banner:first-of-type,.wt-overview-banner+.wt-module-banner{margin-top:6px}

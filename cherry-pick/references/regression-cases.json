@@ -448,6 +448,12 @@
           }
         ]
       }
+    },
+    {
+      "id": "RC24",
+      "title": "师兄带读顺序（分析目的->图->怎么看这张图+名词解释->核心意义->下一步）、缺带读提醒、未解释陌生术语提醒与死物动词提醒",
+      "category": "mentor_walkthrough",
+      "kind": "mentor_walkthrough_guard"
     }
   ]
 }
