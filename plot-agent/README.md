@@ -15,9 +15,9 @@
 ## 包含哪些核心能力
 
 - **30 条确定性 PDF 与源码静态检查（`plotagent.figure_lint`）**：不依赖大模型看图碰运气，直接读取 PDF 矢量对象、坐标变换和栅格像素，核实文字彼此是否重叠、标签是否压到坐标轴或数据线、字号是否越界、是否用了无衬线字体、文字层有没有被 `showtext` 破坏、图内 `plot legend` 有没有混入脚本拼接串或内部缩写、画布底边有没有残留方法注脚，以及四周白边是否超宽（单侧超过 10% 或总外围空白超过 22% 即报错阻断）。
-- **无损裁切多余白边（`plotagent.trim_whitespace`）**：先收紧脚本边距，再调用 `pdfCropMargins`（或 `PyMuPDF` 回退路线）紧裁 PDF `MediaBox`/`CropBox`，保留可编辑文字层和 4 pt 均匀留白，可选同步输出 300 dpi 预览 PNG。
+- **无损裁切多余白边（`plotagent.trim_whitespace`）**：先收紧脚本边距，再调用 `pdfCropMargins`（或 `PyMuPDF` 回退路线）紧裁 PDF 页面裁切框（`MediaBox`/`CropBox`），保留可编辑文字层和 4 pt 均匀留白，可选同步输出 300 dpi 预览 PNG。
 - **8 套开源候选色板与结构化规格表**：`palette_registry.py` 收录 `crameri`、`scico`、`cmocean`、`scicomap`、`viridis`、`colorspace_hcl`、`okabe_ito` 与 `paul_tol`，覆盖定性、顺序、发散等常用科研色带。
-- **22 类几何分类体系与 SFL 桥接脚本（`scripts/sfl_bridge/`）**：提供 `collect_bizard.py`（从上游公开仓库拉取 `openbiox/Bizard` 目录、图片与 `.qmd` 教程）、`prepare_local_cases.py`（将你本地文件夹按 22 类几何体系打包成清单与检索表）以及 `publish_to_sfl.mjs`（先在隔离沙箱演练、再幂等写入本地 SFL 库）。
+- **22 类几何分类体系与 SFL 桥接脚本（`scripts/sfl_bridge/`）**：提供 `collect_bizard.py`（从上游公开仓库拉取 `openbiox/Bizard` 目录、图片与 `.qmd` 教程）、`prepare_local_cases.py`（将你本地文件夹按 22 类几何体系打包成清单与检索表）以及 `publish_to_sfl.mjs`（先在隔离沙箱演练、再安全写入本地 SFL 库，重复运行不会产生重复条目）。
 
 ## 安装与环境依赖
 
@@ -55,7 +55,7 @@ pip install PyYAML "PyMuPDF>=1.24,<2" pdfCropMargins Pillow pytest
 ### 检查导出 PDF 和绘图代码
 
 ```bash
-# 运行科研图检查（打印 JSON 报告，出现 Tier-1 阻断项返回非零退出码）
+# 运行科研图检查（打印 JSON 报告，出现字号越界、文字重叠等硬性阻断项时返回非零退出码）
 PYTHONPATH=src python -m plotagent.figure_lint --profile journal_final ./my_panel.pdf ./plot_panel.R
 
 # 无损裁掉多余白边并同步渲染 300 dpi PNG，随后重检一遍
