@@ -1,0 +1,505 @@
+{
+  "schema_version": "plotagent.visual_rulebook.v1",
+  "evidence": {
+    "role": "build_time_provenance_only",
+    "is_runtime_authority": false,
+    "journal_guides": [
+      "https://www.cell.com/information-for-authors/figure-guidelines",
+      "https://research-figure-guide.nature.com/figures/preparing-figures-our-specifications/",
+      "https://www.nature.com/articles/s44160-022-00067-8",
+      "https://www.nature.com/documents/ncomms-formatting-instructions.pdf"
+    ],
+    "studied_tools": [
+      {
+        "id": "scienceplots",
+        "status": "NOT_A_PRODUCT_DEPENDENCY",
+        "read": "READ_AUTHORITATIVE_SOURCE",
+        "url": "https://github.com/garrettj403/SciencePlots"
+      },
+      {
+        "id": "crameri",
+        "status": "BUNDLED_FAMILY_NAME_ONLY",
+        "read": "READ_AUTHORITATIVE_SOURCE",
+        "url": "https://www.fabiocrameri.ch/colourmaps/"
+      },
+      {
+        "id": "colorcet",
+        "status": "KNOWLEDGE_ONLY_NOT_A_PACKAGE_DEPENDENCY",
+        "read": "READ_AUTHORITATIVE_SOURCE",
+        "url": "https://colorcet.com/"
+      }
+    ],
+    "cell_policy": "Cell-oriented user-selected visual system, originally confirmed 2026-09-08; paper typography/sizes and presentation profile updated 2026-10-08. Historical Cell Press guideline plus user decision; current official page returned 403. Role-specific defaults are local decisions, not journal mandates. Updated 2026-10-11: final slot and content budget replace per-kind square defaults; native guides retain distinct scientific mappings."
+  },
+  "candidate_policy": {
+    "minimum": 1,
+    "selection_rule": "add_candidates_only_when_the_next_candidate_can_change_figure_family_visual_grammar_canvas_fit_or_repair_decision",
+    "stop_when": [
+      "acceptance_and_rejection_reasons_are_stable",
+      "key_visual_risks_have_counterevidence",
+      "no_more_matching_real_candidates_exist"
+    ],
+    "scarcity_action": "record_resource_scarcity_without_fabricating_candidates",
+    "comparison_requires_reference_image_readback": true,
+    "visual_review_required_fields": [
+      "resource_id",
+      "image_path",
+      "image_sha256",
+      "inspected",
+      "figure_type",
+      "layout",
+      "legend",
+      "labels",
+      "density_risk",
+      "long_label_risk",
+      "decision",
+      "rationale",
+      "layout_repair"
+    ],
+    "metadata_score_role": "compatibility_only",
+    "final_selection_requires_visual_review": true,
+    "visual_review_decisions": [
+      "ACCEPT",
+      "PASS_WITH_REPAIR",
+      "REJECT"
+    ],
+    "final_selection_decisions": [
+      "ACCEPT",
+      "PASS_WITH_REPAIR"
+    ],
+    "ready_requires_final_selected_count_match_target": true
+  },
+  "hard_gates": {
+    "semantic": [
+      "field_mapping_and_units_are_explicit",
+      "figure_specific_semantic_gate_passes",
+      "no_silent_point_or_sample_change"
+    ],
+    "legend_data_separation": {
+      "required_fields": [
+        "data_mark_size",
+        "legend_symbol_size"
+      ],
+      "applies_to": [
+        "umap",
+        "scatter",
+        "dotplot",
+        "bubble",
+        "enrichment_dot",
+        "composition_legend"
+      ],
+      "failure": "legend_symbol_unreadable_or_data_size_is_reused_as_legend_size"
+    },
+    "collision": {
+      "failure_when": [
+        "text_over_text",
+        "text_over_data",
+        "clipped_or_missing_label",
+        "legend_or_colorbar_enters_data_region"
+      ],
+      "repair_order": [
+        "text_text",
+        "text_data",
+        "layout",
+        "grid_hierarchy"
+      ],
+      "preferred_repairs": [
+        "reserve_margin_or_legend_strip",
+        "reflow_panels",
+        "wrap_or_rotate_labels",
+        "thin_ticks_or_direct_label",
+        "reposition_annotation",
+        "enlarge_canvas",
+        "split_panel",
+        "reduce_font_only_after_layout_repairs"
+      ]
+    },
+    "technical": [
+      "real_run_succeeded",
+      "output_opens",
+      "no_clipping_or_damage",
+      "target_size_is_readable",
+      "no_silent_shrink"
+    ]
+  },
+  "soft_heuristics": {
+    "typography": {
+      "default_weight": "regular",
+      "selective_emphasis": [
+        "panel_letter",
+        "short_hierarchy_label",
+        "small_number_of_highlight_annotations"
+      ],
+      "forbid_mechanical_bold": true
+    },
+    "palette": {
+      "categorical": {
+        "use": "finite_categories",
+        "requirements": [
+          "colorblind_aware",
+          "stable_across_panels",
+          "sufficient_contrast"
+        ]
+      },
+      "sequential": {
+        "use": "monotonic_quantity",
+        "requirements": [
+          "perceptually_ordered",
+          "no_rainbow",
+          "readable_under_greyscale_or_cvd"
+        ]
+      },
+      "diverging": {
+        "use": "signed_change_with_declared_reference",
+        "requirements": [
+          "declared_center",
+          "balanced_or_semantically_justified_endpoints",
+          "center_is_perceptual_flat_spot"
+        ]
+      },
+      "cyclic": {
+        "use": "angular_or_phase_data",
+        "not_for": "unordered_categories"
+      },
+      "heatmap": {
+        "requirements": [
+          "scaling_declared_before_palette",
+          "center_declared_when_applicable",
+          "clipping_declared_when_applicable"
+        ]
+      },
+      "highlight_muted": {
+        "use": "few_highlights_among_context",
+        "requirements": [
+          "muted_context_remains_visible",
+          "gray_is_not_silent_missingness"
+        ]
+      },
+      "anti_patterns": [
+        "jet",
+        "rainbow",
+        "pure_red_green_pair",
+        "unsemantic_neon",
+        "inconsistent_cross_panel_mapping"
+      ]
+    },
+    "layout": {
+      "first_visual_landing": "main_evidence_before_auxiliary_decoration",
+      "white_space": "purposeful_not_empty",
+      "density": "preserve_semantic_completeness_before_compactness"
+    }
+  },
+  "surface_profiles": {
+    "cell_final": "journal_final",
+    "journal_final": "journal_final",
+    "paper": "journal_final",
+    "standalone": "journal_final",
+    "presentation": "presentation"
+  },
+  "surface_overrides": {
+    "paper": {
+      "profile": "journal_final",
+      "priority": "draw_at_final_publication_dimensions",
+      "overflow": "wrap_labels_losslessly_reflow_or_split_without_dropping_content"
+    },
+    "presentation": {
+      "profile": "presentation",
+      "priority": "design_for_actual_picture_frame",
+      "required_frame_inputs": [
+        "target_width_mm",
+        "target_height_mm"
+      ],
+      "overflow": "reflow_for_frame_while_preserving_data_and_visual_grammar"
+    },
+    "standalone": {
+      "profile": "journal_final",
+      "priority": "draw_at_final_publication_dimensions",
+      "overflow": "wrap_labels_losslessly_reflow_or_split_without_dropping_content"
+    }
+  },
+  "legend_layout": {
+    "bottom_gap_after_axes_decorations_pt": [
+      2,
+      6
+    ],
+    "gap_outside_target_action": "report_measured_gap_and_reason",
+    "bottom_categorical_legend": {
+      "default_layout": "single_compact_row",
+      "default_columns": "category_count",
+      "automatic_multiline": false,
+      "explicit_multiline_style_key": "legend_ncol",
+      "title_style_key": "legend_title",
+      "title_position": "inline_prefix_on_first_visible_label",
+      "title_requires_complete_label_map": true,
+      "separate_title_row": false,
+      "label_map_style_key": "legend_label_map",
+      "label_map_contract": "complete_source_category_to_unique_nonempty_compact_display_label",
+      "visible_map_receipt_key": "legend_visible_label_map",
+      "overflow": {
+        "automatic_reduce_columns": false,
+        "automatic_font_shrink": false,
+        "automatic_bottom_rows": false,
+        "diagnostic": "clear_host_reflow_required",
+        "native_relocation": "legend_loc=outside right",
+        "compact_label_map_style_key": "legend_label_map"
+      }
+    },
+    "heatmap_colorbar": {
+      "target": "top_or_center",
+      "aligned_region": "heatmap_body",
+      "forbidden_placement": "figure_bottom_right"
+    },
+    "semantic_guides": {
+      "kinds": [
+        "categorical",
+        "continuous",
+        "size"
+      ],
+      "merge_requires": [
+        "variable",
+        "unit",
+        "transform",
+        "limits",
+        "mapping"
+      ],
+      "categorical_symbols_independent_of_data": true,
+      "numeric_size_symbols_preserve_data_mapping": true,
+      "multiple_variables_separate_blocks": true,
+      "inside_requires_actual_data_ink_geometry_or_visual_review": true,
+      "bottom_single_row_scope": "one_categorical_variable_only"
+    }
+  },
+  "long_label_layout": {
+    "preserve_all_labels": true,
+    "wrap": "lossless",
+    "legend_wrap": "only_when_explicitly_requested",
+    "truncate": false,
+    "drop": false,
+    "repair_order": [
+      "wrap",
+      "reflow",
+      "enlarge_canvas",
+      "split_panel"
+    ]
+  },
+  "qc_encoding": {
+    "automatic_shape_from_cell_count": false,
+    "automatic_legend_from_cell_count": false,
+    "cell_count_shape_threshold": null,
+    "threshold_symbols_require_explicit_scientific_or_user_source": true
+  },
+  "semantic_gates": {
+    "heatmap": [
+      "aggregation_unit",
+      "scaling_direction",
+      "center",
+      "clipping",
+      "row_order",
+      "column_order",
+      "no_unapproved_clustering"
+    ],
+    "volcano": [
+      "effect_field",
+      "p_value_field",
+      "y_transform",
+      "effect_threshold",
+      "significance_threshold",
+      "highlight_rule",
+      "label_source",
+      "finite_values"
+    ],
+    "composition": [
+      "statistical_unit",
+      "normalization",
+      "sample_order",
+      "group_order",
+      "component_order",
+      "per_sample_sum",
+      "zero_and_missing_policy"
+    ]
+  },
+  "before_after_required": [
+    "umap",
+    "scatter",
+    "bubble_dot",
+    "heatmap",
+    "volcano",
+    "violin_box",
+    "forest_errorbar",
+    "composition",
+    "dense_label",
+    "complex_multipanel"
+  ],
+  "code_adaptation": {
+    "run_inspect_rerun": true,
+    "no_needless_wrappers": true,
+    "keep_case_native_plotting_function": true,
+    "no_silent_statistical_mutation": true
+  },
+  "in_figure_text": {
+    "language": "en",
+    "allow_subtitle": false,
+    "allow_internal_footer": false,
+    "allow_processing_log_or_explanation": false,
+    "legend_is_not_caption": true,
+    "title_is_object_or_metric_only": true
+  },
+  "labeling": {
+    "high_cluster_embedding": "direct_label_preferred_over_long_legend",
+    "composition_axis_encodes_proportion": "omit_redundant_legend_title"
+  },
+  "journal_final": {
+    "profile": "journal_final",
+    "fonts": [
+      "Arial"
+    ],
+    "min_pt": 7,
+    "max_pt": 12,
+    "reference_baseline_pt": {
+      "ordinary": 7,
+      "axis": 8
+    },
+    "reference_baseline_is_fixed_acceptance": false,
+    "role_values_are_fixed_acceptance": false,
+    "role_values_usage": "starting_values_match_target_canvas_and_expected_downstream_scaling",
+    "enlarged_85mm_example_pt": {
+      "ordinary": 9,
+      "axis": 10,
+      "title": 10,
+      "tick": 9,
+      "legend": 9,
+      "panel": 10
+    },
+    "fontsize": 9,
+    "axis_fontsize": 10,
+    "title_fontsize": 10,
+    "tick_fontsize": 9,
+    "legend_fontsize": 9,
+    "panel_fontsize": 10,
+    "panel_label": "uppercase_bold",
+    "column_widths_mm": [
+      85,
+      114,
+      174
+    ],
+    "single_panel_size_mm": {
+      "scatter_umap": [
+        85,
+        65
+      ],
+      "heatmap": [
+        85,
+        65
+      ],
+      "volcano": [
+        85,
+        65
+      ],
+      "enrichment": [
+        85,
+        65
+      ],
+      "forest": [
+        85,
+        65
+      ],
+      "violin": [
+        85,
+        65
+      ]
+    },
+    "axes_linewidth_pt": 0.75,
+    "tick_linewidth_pt": 0.5,
+    "data_linewidth_pt": 1.0,
+    "errorbar_linewidth_pt": 0.8,
+    "stroke_range_pt": [
+      0.5,
+      1.5
+    ],
+    "colour_space": "RGB",
+    "vector_pdf_or_eps": true,
+    "editable_text": true,
+    "pdf_fonttype": 42,
+    "png_dpi": 300,
+    "axis_ticks_required": true,
+    "units_in_parentheses": true,
+    "single_visual_version": true,
+    "one_visual_system_allows_surface_specific_reflow": true,
+    "lock_page_size": true,
+    "avoid": [
+      "coloured_in_figure_text",
+      "background_gridlines",
+      "drop_shadows",
+      "decorative_patterns",
+      "outlined_text"
+    ],
+    "single_panel_sizes_usage": "temporary_seed_only_content_layout_resolves_height_before_native_render"
+  },
+  "presentation": {
+    "profile": "presentation",
+    "inherits_from": "journal_final",
+    "fonts": [
+      "Arial"
+    ],
+    "min_pt": 14,
+    "max_pt": 20,
+    "role_min_pt": {
+      "fontsize": 16,
+      "axis_fontsize": 16,
+      "title_fontsize": 16,
+      "tick_fontsize": 14,
+      "legend_fontsize": 14,
+      "panel_fontsize": 16
+    },
+    "role_values_are_fixed_acceptance": false,
+    "role_values_usage": "meet_role_minima_at_actual_frame_and_expected_downstream_scaling; enlarge_when_needed",
+    "fontsize": 16,
+    "axis_fontsize": 16,
+    "title_fontsize": 16,
+    "tick_fontsize": 14,
+    "legend_fontsize": 14,
+    "panel_fontsize": 16,
+    "canvas_source": "actual_picture_frame",
+    "target_size_inputs": {
+      "width_mm": "target_width_mm",
+      "height_mm": "target_height_mm",
+      "require_both": true
+    },
+    "scale_paper_figure_for_acceptance": false,
+    "reflow_allowed": true
+  },
+  "content_layout": {
+    "initial_width_mm": 85,
+    "width_is_soft_start": true,
+    "width_candidates_mm": [
+      85,
+      114,
+      174
+    ],
+    "automatic_square": false,
+    "explicit_slot_precedes_density": true,
+    "minimum_body_mm": [
+      38,
+      30
+    ],
+    "comparison_body_aspect": 1.3333333333333333,
+    "row_pitch_em": 1.4,
+    "column_pitch_em": 1.8,
+    "comparison_pitch_em": 4,
+    "guide_width_em": {
+      "continuous": 6,
+      "size": 8
+    },
+    "layout_owner": "native_constrained_layout_GridSpec_guides",
+    "downstream_scale_style_key": "downstream_scale",
+    "structure_classes": [
+      "comparison",
+      "row_comparison",
+      "matrix",
+      "calibrated_image_spatial",
+      "network_flow",
+      "explicit_compound"
+    ],
+    "automatic_font_shrink": false
+  }
+}

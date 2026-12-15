@@ -1,0 +1,347 @@
+schema_version: plotagent.palette_candidates.v1
+status_order:
+- ACCEPT
+policy:
+  default_status: ACCEPT
+  community_is_not_authority: true
+  accept_requires_real_render: true
+  terminal_statuses:
+  - ACCEPT
+  required_review_queries:
+  - UMAP
+  - volcano
+  - heatmap
+  - violin
+  capacity_bands:
+    small:
+      max: 8
+    medium:
+      min: 9
+      max: 24
+    large:
+      min: 25
+  required_coverage:
+    categorical_small:
+    - okabe_ito
+    categorical_medium:
+    - paul_tol
+    categorical_large: []
+    sequential:
+    - viridis
+    - crameri_scientific_maps
+    - scico
+    diverging:
+    - crameri_scientific_maps
+    - scico
+    heatmap:
+    - viridis
+    UMAP:
+    - viridis
+    - colorspace_hcl
+    - okabe_ito
+    volcano:
+    - okabe_ito
+    - paul_tol
+    highlight_muted:
+    - okabe_ito
+    - paul_tol
+    - viridis
+    composition: []
+  accepted_coverage:
+    categorical_small:
+    - okabe_ito
+    categorical_medium:
+    - paul_tol
+    categorical_large: []
+    sequential:
+    - viridis
+    - crameri_scientific_maps
+    - scico
+    - cmocean
+    - scicomap
+    - colorspace_hcl
+    diverging:
+    - crameri_scientific_maps
+    - scico
+    - cmocean
+    - scicomap
+    - colorspace_hcl
+    - paul_tol
+    heatmap:
+    - viridis
+    - crameri_scientific_maps
+    - scico
+    - cmocean
+    - scicomap
+    - colorspace_hcl
+    UMAP:
+    - viridis
+    - colorspace_hcl
+    - okabe_ito
+    - paul_tol
+    volcano:
+    - okabe_ito
+    - paul_tol
+    - crameri_scientific_maps
+    highlight_muted:
+    - okabe_ito
+    - paul_tol
+    - viridis
+    composition: []
+  coverage_gaps:
+  - categorical_large
+  - composition
+  capacity_semantics:
+    capacity: legacy_discovery_hint_only
+    qualitative_capacity: accepted_discrete_category_capacity
+    continuous_resolution: evaluated_continuous_resolution
+  validation_dimensions:
+  - colorblind
+  - luminance
+  - semantic_center
+  - saturation
+  - target_surface
+  roles:
+  - qualitative
+  - sequential
+  - diverging
+  - cyclic
+  - accent
+candidates:
+- palette_id: crameri_scientific_maps
+  family_name: Crameri scientific colour maps
+  roles:
+  - sequential
+  - diverging
+  - cyclic
+  domains:
+  - continuous
+  - topology
+  - geospatial
+  capacity: 256
+  qualitative_capacity: 0
+  continuous_resolution: 256
+  perceptual_claim: perceptual_uniformity_claimed
+  accessibility: pass_cvd_grayscale_render
+  status: ACCEPT
+  disposition: ACCEPT_FOR_ADAPTATION
+  capacity_band: large
+  target_surfaces:
+  - paper
+  - presentation
+  - standalone
+  luminance_profile: pass_monotonic_render
+  saturation_profile: pass_bounded_render
+  semantic_center: pass_diverging_center_render
+  review_surfaces:
+  - UMAP
+  - volcano
+  - heatmap
+  - violin
+- palette_id: scico
+  family_name: scico
+  roles:
+  - sequential
+  - diverging
+  - cyclic
+  domains:
+  - continuous
+  - topology
+  - paper
+  capacity: 256
+  qualitative_capacity: 0
+  continuous_resolution: 256
+  perceptual_claim: perceptual_uniformity_claimed
+  accessibility: pass_cvd_grayscale_render
+  status: ACCEPT
+  disposition: ACCEPT_FOR_ADAPTATION
+  capacity_band: large
+  target_surfaces:
+  - paper
+  - presentation
+  - standalone
+  luminance_profile: pass_monotonic_render
+  saturation_profile: pass_bounded_render
+  semantic_center: pass_diverging_center_render
+  review_surfaces:
+  - UMAP
+  - volcano
+  - heatmap
+  - violin
+- palette_id: cmocean
+  family_name: cmocean
+  roles:
+  - sequential
+  - diverging
+  - cyclic
+  domains:
+  - continuous
+  - ocean
+  - geospatial
+  capacity: 256
+  qualitative_capacity: 0
+  continuous_resolution: 256
+  perceptual_claim: domain_specific_continuous
+  accessibility: pass_cvd_grayscale_render
+  status: ACCEPT
+  disposition: ACCEPT_FOR_ADAPTATION
+  capacity_band: large
+  target_surfaces:
+  - paper
+  - presentation
+  - standalone
+  luminance_profile: pass_monotonic_render
+  saturation_profile: pass_bounded_render
+  semantic_center: pass_diverging_center_render
+  review_surfaces:
+  - UMAP
+  - volcano
+  - heatmap
+  - violin
+- palette_id: scicomap
+  family_name: scicomap
+  roles:
+  - sequential
+  - diverging
+  - cyclic
+  domains:
+  - continuous
+  - topology
+  - paper
+  capacity: 256
+  qualitative_capacity: 0
+  continuous_resolution: 256
+  perceptual_claim: perceptual_uniformity_claimed
+  accessibility: pass_cvd_grayscale_render
+  status: ACCEPT
+  disposition: ACCEPT_FOR_ADAPTATION
+  capacity_band: large
+  target_surfaces:
+  - paper
+  - presentation
+  - standalone
+  luminance_profile: pass_monotonic_render
+  saturation_profile: pass_bounded_render
+  semantic_center: pass_diverging_center_render
+  review_surfaces:
+  - UMAP
+  - volcano
+  - heatmap
+  - violin
+- palette_id: viridis
+  family_name: viridis
+  roles:
+  - sequential
+  - qualitative
+  domains:
+  - continuous
+  - heatmap
+  - paper
+  capacity: 256
+  qualitative_capacity: 0
+  continuous_resolution: 256
+  perceptual_claim: colour_vision_robustness_claimed
+  accessibility: pass_cvd_grayscale_render
+  status: ACCEPT
+  disposition: ACCEPT_FOR_ADAPTATION
+  capacity_band: large
+  target_surfaces:
+  - paper
+  - presentation
+  - standalone
+  luminance_profile: pass_monotonic_render
+  saturation_profile: pass_bounded_render
+  semantic_center: not_applicable_qualitative
+  review_surfaces:
+  - UMAP
+  - volcano
+  - heatmap
+  - violin
+- palette_id: colorspace_hcl
+  family_name: colorspace HCL
+  roles:
+  - qualitative
+  - sequential
+  - diverging
+  domains:
+  - categorical
+  - continuous
+  - paper
+  capacity: 256
+  qualitative_capacity: 0
+  continuous_resolution: 256
+  perceptual_claim: HCL_control
+  accessibility: pass_cvd_grayscale_render
+  status: ACCEPT
+  disposition: ACCEPT_FOR_ADAPTATION
+  capacity_band: large
+  target_surfaces:
+  - paper
+  - presentation
+  - standalone
+  luminance_profile: pass_monotonic_render
+  saturation_profile: pass_bounded_render
+  semantic_center: pass_diverging_center_render
+  review_surfaces:
+  - UMAP
+  - volcano
+  - heatmap
+  - violin
+- palette_id: okabe_ito
+  family_name: Okabe-Ito
+  roles:
+  - qualitative
+  - accent
+  domains:
+  - categorical
+  - accessibility
+  capacity: 8
+  qualitative_capacity: 8
+  continuous_resolution: 0
+  perceptual_claim: colour_vision_robustness_claimed
+  accessibility: pass_cvd_grayscale_render
+  status: ACCEPT
+  disposition: ACCEPT_FOR_ADAPTATION
+  capacity_band: small
+  target_surfaces:
+  - paper
+  - presentation
+  - standalone
+  luminance_profile: pass_render_target_surface
+  saturation_profile: pass_bounded_render
+  semantic_center: not_applicable_qualitative
+  review_surfaces:
+  - UMAP
+  - volcano
+  - heatmap
+  - violin
+- palette_id: paul_tol
+  family_name: Paul Tol
+  roles:
+  - qualitative
+  - sequential
+  - diverging
+  domains:
+  - categorical
+  - continuous
+  - accessibility
+  capacity: 12
+  qualitative_capacity: 12
+  continuous_resolution: 12
+  perceptual_claim: colour_vision_robustness_claimed
+  accessibility: pass_cvd_grayscale_render
+  status: ACCEPT
+  disposition: ACCEPT_FOR_ADAPTATION
+  capacity_band: medium
+  target_surfaces:
+  - paper
+  - presentation
+  - standalone
+  luminance_profile: pass_monotonic_render
+  saturation_profile: pass_bounded_render
+  semantic_center: pass_diverging_center_render
+  review_surfaces:
+  - UMAP
+  - volcano
+  - heatmap
+  - violin

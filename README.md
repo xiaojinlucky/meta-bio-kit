@@ -1,12 +1,13 @@
 <p align="center">
-  <img src="./assets/readme/hero.png" width="100%" alt="meta-bio-kit：做科研的Meta师兄生信分析 AI 工具箱，已开源 cherry-pick 和 bio-code 两个工具">
+  <img src="./assets/readme/hero.png" width="100%" alt="meta-bio-kit：做科研的Meta师兄生信分析 AI 工具箱，已开源 cherry-pick、bio-code 和 plot-agent 三个工具">
 </p>
 
 <p align="center">
-  <strong>做科研的Meta师兄</strong> · 用于单细胞和空间组学分析的 AI 工具箱（已开源 <code>cherry-pick</code> 和 <code>bio-code</code>）<br>
+  <strong>做科研的Meta师兄</strong> · 用于单细胞和空间组学分析的 AI 工具箱（已开源 <code>cherry-pick</code>、<code>bio-code</code> 和 <code>plot-agent</code>）<br>
   <a href="#已开源的模块">模块概览</a> ·
   <a href="#cherry-pick梳理分析主线与离线审图">cherry-pick</a> ·
   <a href="#bio-code把耗时计算和画图拆开写">bio-code</a> ·
+  <a href="#plot-agent协同-sfl-选图用确定性检查把好出图关">plot-agent</a> ·
   <a href="#仓库目录与-18-项常见错误检查">目录与检查项</a> ·
   <a href="#安装和使用">安装和使用</a> ·
   <a href="#常见问题与适用范围">常见问题</a>
@@ -22,8 +23,9 @@
 |---|---|---|---|
 | **[`cherry-pick`](./cherry-pick/)** | `v3.2.4` | 先选定约 3 篇顶刊作为参考，按整套 `Fig. A→F` 的逻辑顺序推进分析，每次只出 1 到 3 张图，再生成离线双栏 HTML 页面对照审图 | `build_workbench.py`、`check_plot_spec.py`、`lint_figure_pdf.py` 及 18 项自动检查 |
 | **[`bio-code`](./bio-code/)** | `v1.2.0` | 先查阅官方教程与本机包内文档，顺着实战推文顺序列出阶段和诊断图清单，再按线性风格把耗时计算和取数画图拆开写 | `audit_bio_script.py` 静态检查脚本及 14 项单元测试 |
+| **[`plot-agent`](./plot-agent/)** | `v1.0.0` | 协同开源 SFL 图库选型（附 Bizard 与个人案例桥接脚本），用 30 条确定性 PDF 矢量几何/文案规则把关，并无损裁掉多余白边 | `figure_lint.py`、`trim_whitespace.py`、`sfl_bridge/` 与自动化测试集 |
 
-在真实课题中，这两个模块可以前后配合。你先用 **`cherry-pick`** 确定每一步该做什么分析、对标哪篇论文的哪张图、什么时候停下来人工看图确认；再用 **`bio-code`** 规范实际写出来的 `.R`、`.py`、`.Rmd`、`.qmd` 和批处理脚本，确保步骤拆分清楚、注释好读、导出的矢量图符合投稿要求。
+在真实课题中，这三个模块可以先后配合。你先用 **`cherry-pick`** 确定每一步该做什么分析、对标哪篇论文的哪张图、什么时候停下来人工看图确认；再用 **`bio-code`** 规范实际写出来的 `.R`、`.py`、`.Rmd`、`.qmd` 和批处理脚本，把限速计算和画图拆开；最后由 **`plot-agent`** 协同开源本地图库 [Scientific Figure Library（SFL）](https://github.com/xuzhougeng/ScientificFigureLibrary) 选定图型模板，并在出图后从 PDF 矢量层把字号、碰撞、图内图例表达和白边卡住。
 
 ---
 
@@ -121,6 +123,25 @@ AI 默认写出来的生信脚本，往往带着很重的软件工程习惯。�
 
 ---
 
+## `plot-agent`：协同 SFL 选图，用确定性检查把好出图关
+
+以前我们尝试把上百套画图模板、图片和规范规则全塞在同一个仓库里，维护起来很沉重。后来干脆把具体案例代码和预览图全部拆出去，交给了开源的本地图库项目 [Scientific Figure Library（SFL）](https://github.com/xuzhougeng/ScientificFigureLibrary)，只在 [`plot-agent/`](./plot-agent/) 里保留轻量的科研视觉规范、色板管理、确定性 PDF 矢量检查与去白边工具。依然叫这个名字，就是为了让它和 SFL 构成“**图库在 SFL，质检和规矩在 PlotAgent**”的协同分工。
+
+我在日常工作里，往本地 SFL 接了开源仓库 [openbiox/Bizard](https://github.com/openbiox/Bizard) 上千个公开可视化案例，也把自己几年科研和学习积累下来的大约 200 个优质案例按 22 个几何大类收进了个人本地库。出于对原作者版权的尊重，这里不直接上传那些第三方案例原件，而是把沉淀出来的 **22 类几何图型分类体系、接入教程，以及清洗好的 Bizard 与个人脚本批量导入工具** 开源在 [`plot-agent/scripts/sfl_bridge/`](./plot-agent/scripts/sfl_bridge/) 中，方便你自己动手搭建和扩充 SFL 图库。如果暂时不接 SFL，`plot-agent` 单独拿来检查代码与 PDF、裁白边也同样可用：
+
+1. **从 PDF 矢量层直接核对排版碰撞与规范文案（30 条确定性规则）**
+   - `python -m plotagent.figure_lint` 不靠多模态模型看图猜，而是直接解析导出 PDF 里的文字框、矢量线段和像素墨迹：实测文字彼此有没有重叠、标签有没有压到坐标轴或数据线、字号是不是在论文（7–12 pt）或汇报（14–20 pt）允许区间、字体是否全部无衬线且可编辑、四周白边是否超标（单侧 > 10% 或外围总空白 > 22%）。
+   - 同时硬拦截画布里混入中文、底部出现 `Target pool:` 或参数筛选漏斗注脚，以及 `plot legend`/坐标轴里的脚本拼接串和内部缩写。
+2. **无损紧裁多余白边，并保留矢量文字层**
+   - `python -m plotagent.trim_whitespace` 调用开源工具 `pdfCropMargins`（缺省时回退到 `PyMuPDF` 几何裁剪）自动把图框外大片空白收紧到 4 pt 均匀留白，不会把可编辑文字栅格化，还能顺便渲染出一份 300 dpi 的预览 PNG，方便再重跑 `figure_lint` 复验。
+3. **8 套来源中立科研色板与具名颜色复用**
+   - 内置 `palette_registry.py` 和 `accepted_palettes.yaml`，收录 Okabe–Ito、`paul_tol`、`viridis`、`crameri`、`scico` 等 8 套科研友好色带；规范里要求同一课题以细胞/分组名称显式绑定色值，不随子集筛选而重新打乱颜色顺序。
+4. **配套 22 类几何分类体系与 SFL/Bizard 导入桥接脚本**
+   - 在 [`references/figure-taxonomy-22.md`](./plot-agent/references/figure-taxonomy-22.md) 里梳理了热图矩阵（`HMP`）、分布图（`DST`）、森林区间（`FOR`）、桑基流向（`FLW`）、拟时序轨迹（`TRJ`）等 22 个几何大类及中英文检索词。
+   - 配套的 `collect_bizard.py`、`prepare_local_cases.py` 和 `publish_to_sfl.mjs` 均已去除个人路径，支持先用 `--mode preflight` 在临时沙箱库演练，再安全导入你的本地 SFL。
+
+---
+
 ## 仓库目录与 18 项常见错误检查
 
 ```text
@@ -140,17 +161,26 @@ meta-bio-kit/
 │       ├── check_public_config.py      # 扫描公开页面里是否残留隐私或内部词
 │       ├── run_regression_checks.py    # 运行 18 项常见错误自动检查
 │       └── verify_reading_layer.py     # 可选的浏览器阅读体验与交互验收脚本
-└── bio-code/                           # 模块 2：计算与画图拆分、线性科研脚本规范
-    ├── SKILL.md                        # 技能主说明、三种使用模式与核心规范
-    ├── README.md                       # bio-code 独立说明
-    ├── references/
-    │   ├── linear-scripting-guide.md   # 实战型编排、两段式拆分、行宽排版、路线总纲与旧脚本整理规范
-    │   ├── scientific-plot-basics.md   # 科学表达规范、配色方案与 R/Python 矢量图导出模板
-    │   └── examples-before-after.md    # 含阶段诊断图与结果图拆分的 R/Python 正反对比示例
-    ├── scripts/
-    │   └── audit_bio_script.py         # 14 条规则静态检查脚本（支持 R/Py/Rmd/qmd/Slurm）
-    └── tests/
-        └── test_audit_bio_script.py    # 14 项单元测试与公开文本脱敏检查
+├── bio-code/                           # 模块 2：计算与画图拆分、线性科研脚本规范
+│   ├── SKILL.md                        # 技能主说明、三种使用模式与核心规范
+│   ├── README.md                       # bio-code 独立说明
+│   ├── references/
+│   │   ├── linear-scripting-guide.md   # 实战型编排、两段式拆分、行宽排版、路线总纲与旧脚本整理规范
+│   │   ├── scientific-plot-basics.md   # 科学表达规范、配色方案与 R/Python 矢量图导出模板
+│   │   └── examples-before-after.md    # 含阶段诊断图与结果图拆分的 R/Python 正反对比示例
+│   ├── scripts/
+│   │   └── audit_bio_script.py         # 14 条规则静态检查脚本（支持 R/Py/Rmd/qmd/Slurm）
+│   └── tests/
+│       └── test_audit_bio_script.py    # 14 项单元测试与公开文本脱敏检查
+└── plot-agent/                         # 模块 3：视觉规范、SFL/Bizard 桥接与 PDF 矢量质检
+    ├── SKILL.md                        # 技能主说明与四步出图质检协同流程
+    ├── README.md                       # plot-agent 独立说明（含 SFL 与开源案例扩充方式）
+    ├── pyproject.toml                  # Python 包定义与命令行入口声明
+    ├── THIRD_PARTY_NOTICES.txt         # PyMuPDF（AGPL-3.0）与 pdfCropMargins（GPL-3.0）外部依赖说明
+    ├── references/                     # 视觉基线、尺寸与 plot legend 边界、22 类图型与 SFL 接入指南
+    ├── src/plotagent/                  # figure_lint.py、trim_whitespace.py、palette_registry.py 及规则数据
+    ├── scripts/sfl_bridge/             # collect_bizard.py、prepare_local_cases.py、publish_to_sfl.mjs
+    └── tests/                          # PDF 碰撞、规则契约、色板、去白边与桥接脚本测试集
 ```
 
 ### `cherry-pick` 内置的 18 项常见错误自动检查
@@ -168,12 +198,12 @@ meta-bio-kit/
 
 ### 环境要求
 
-- **必需**：Python `3.10+`。两个模块的核心检查、离线 HTML 生成、18 项回归检查和 14 项脚本单元测试都只依赖 Python 标准库，在 Windows、macOS 和 Linux 上都能直接跑，不需要额外装第三方包。
-- **无需配置 API Key 或账号**：两套技能完全在本地运行，不带密钥，也不会往外传数据。
+- **必需**：Python `3.10+`。`cherry-pick` 与 `bio-code` 核心检查及离线 HTML 生成只依赖标准库；`plot-agent` 里的 Bizard/本地案例清单准备脚本也仅依赖 Python 标准库，SFL 发布脚本需要 Node.js `18+`。
+- **无需配置 API Key 或账号**：三个模块均在本地运行，不带密钥，也不会往外传数据。
 - **按需安装的可选工具**：
-  - 想要卡片评论、段落标注和一键汇总回复：在电脑上安装 `answer-me-with-html`（`am.mjs`）和 Node.js。
-  - 想要自动裁掉 PDF 多余白边和检查矢量文字：`pip install pdfCropMargins PyMuPDF`。
-  - 想要导出小于 `4.8 MiB` 的轻量压缩 HTML 镜像：`pip install Pillow`。
+  - 想要卡片评论、段落标注和一键汇总回复：安装 `answer-me-with-html`（`am.mjs`）和 Node.js。
+  - 想要运行 `plot-agent` 完整 PDF 矢量碰撞检查和自动裁白边：`pip install PyYAML "PyMuPDF>=1.24,<2" pdfCropMargins Pillow`（`PyMuPDF` 与 `pdfCropMargins` 按各自独立协议随用户环境安装，见 [第三方说明](./plot-agent/THIRD_PARTY_NOTICES.txt)）。
+  - 想要检索上千个可视化模板并先看预览图再改编代码：按 [SFL 接入指南](./plot-agent/references/sfl-ecosystem-guide.md) 本地部署 `xuzhougeng/ScientificFigureLibrary`。
 
 ### 1. 克隆仓库并跑一遍全部测试
 
@@ -186,6 +216,9 @@ python cherry-pick/scripts/run_regression_checks.py
 
 # 运行 bio-code 的 14 项单元测试（正常结果：Ran 14 tests ... OK）
 python -m unittest discover -s bio-code/tests -v
+
+# 运行 plot-agent 测试集（需在环境中装好 PyMuPDF / PyYAML / pdfCropMargins / Pillow / pytest）
+PYTHONPATH=plot-agent/src pytest plot-agent/tests -q
 ```
 
 ### 2. 用 `cherry-pick` 生成审图页面和检查 PDF
@@ -212,7 +245,21 @@ python cherry-pick/scripts/lint_figure_pdf.py ./figure_1a.pdf --code ./plot_1a.R
 python bio-code/scripts/audit_bio_script.py ./my_analysis_scripts/ --strict
 ```
 
-### 4. 安装到你的 AI 编程助手
+### 4. 用 `plot-agent` 做 PDF 质检并接入 SFL 图库
+
+```bash
+# 运行 30 条视觉与文案静态检查
+PYTHONPATH=plot-agent/src python -m plotagent.figure_lint --profile journal_final ./figure_1a.pdf ./plot_1a.R
+
+# 无损裁掉四周多余白边并同步输出 300 dpi PNG
+PYTHONPATH=plot-agent/src python -m plotagent.trim_whitespace ./figure_1a.pdf --sync-png
+
+# 从上游 openbiox/Bizard 拉取公开案例（可加 --max-items 20 试跑）或整理自己的文件夹
+python plot-agent/scripts/sfl_bridge/collect_bizard.py --out-dir ./sfl-staging/bizard --max-items 20
+python plot-agent/scripts/sfl_bridge/prepare_local_cases.py --cases-dir ./my_cases --out-dir ./sfl-staging/local
+```
+
+### 5. 安装到你的 AI 编程助手
 
 可以直接让 AI 编程助手读取这个仓库完成安装，也可以在装有 Node.js 的环境里用可选的 `npx` 命令一键安装（只有这条安装命令需要 Node.js）：
 
@@ -220,11 +267,12 @@ python bio-code/scripts/audit_bio_script.py ./my_analysis_scripts/ --strict
 npx skills add xiaojinlucky/meta-bio-kit
 ```
 
-或者直接把 [`cherry-pick/`](./cherry-pick/) 和 [`bio-code/`](./bio-code/) 两个目录软链、复制到常用工具的技能目录里：
+或者直接把 [`cherry-pick/`](./cherry-pick/)、[`bio-code/`](./bio-code/) 和 [`plot-agent/`](./plot-agent/) 三个目录软链、复制到常用工具的技能目录里：
 
 ```bash
 ln -s "$(pwd)/cherry-pick" ~/.agents/skills/cherry-pick
 ln -s "$(pwd)/bio-code" ~/.agents/skills/bio-code
+ln -s "$(pwd)/plot-agent" ~/.agents/skills/plot-agent
 ```
 
 日常对话里可以直接这样调用：
@@ -235,6 +283,9 @@ ln -s "$(pwd)/bio-code" ~/.agents/skills/bio-code
 
 # 用 bio-code 拆分分析脚本或整理旧代码
 请按 bio-code 规范把这套空间转录组流程拆成两段：第一部分把空间聚类和全量差异检验拆成独立脚本，分别保存完整结果；第二部分读取这些结果整理 plot data，再导出文字可编辑的矢量 PDF；最后把所有顺序步骤写进同一份 Slurm 提交脚本。
+
+# 用 plot-agent 查导出 PDF 或从 SFL 挑模板
+请用 plot-agent 检查刚导出的 figure_1a.pdf 和 plot_1a.R 有没有文字重叠、文字压线、非规范 plot legend 文案或多余白边；如果需要重选图型，先从本地 SFL 里按 HMP/DST 大类检索预览再适配。
 ```
 
 ---
@@ -249,10 +300,15 @@ ln -s "$(pwd)/bio-code" ~/.agents/skills/bio-code
 
 因为实际做科研时，大约八成的返工都花在改配色、微调展示阈值、改坐标轴标签和调整表格格式这些下游环节上。如果把它们和动辄跑几十分钟的降维整合、拟时序或差异检验混在同一个脚本里，每次改图都要重新跑一遍漫长的计算。把两段彻底分开，而且第一部分只存未截断的完整结果，以后改图就只要几秒钟重跑画图脚本就行。
 
-### Q3：`cherry-pick` 和 `bio-code` 各自不管什么？
+### Q3：`cherry-pick`、`bio-code` 和 `plot-agent` 各自不管什么？
 
-- **`cherry-pick`** 负责文献参考梳理、分步推进节奏、画图前的层级和单位检查、PDF 去白边检查，以及离线双栏 HTML 页面生成。它**不负责**代写论文全文、Word 排版导出、合作者加密打包，也不负责只给单张已有图微调字号。
-- **`bio-code`** 负责科研分析脚本的线性写法、计算与画图拆分、Positron/RStudio 大纲注释和矢量图导出规范。它**不负责**开发大型工程软件或 Web 服务框架，也不负责跨文献梳理主线或写整篇论文。
+- **`cherry-pick`** 负责文献参考梳理、分步推进节奏、画图前的层级和单位检查、轻量 PDF 去白边检查，以及离线双栏 HTML 页面生成。它**不负责**代写论文全文、Word 排版导出、合作者加密打包，也不负责只给单张已有图微调字号。
+- **`bio-code`** 负责科研分析脚本的线性写法、计算与画图拆分、Positron/RStudio 大纲注释和基础矢量图导出规范。它**不负责**开发大型工程软件或 Web 服务框架，也不负责跨文献梳理主线或写整篇论文。
+- **`plot-agent`** 负责与 SFL 图库协同、多面板一致的 Cell 风格视觉基线、具名色板复用、PDF 矢量文字重叠/压线硬检查和无损裁白边。它**不负责**捆绑分发第三方案例原件，也不负责代替你跑上游组学建模或免除人工打开成图检查。
+
+### Q4：`plot-agent` 为什么不直接附带那些现成的画图案例？
+
+作者个人积累的约 200 个案例和外部开源图库各有原作者与独立许可边界（部分案例只适合研究参考、不适合二次打包公开分发）。仓库提供统一的 22 类几何分类体系和导入脚本，你可以自己安全地把公开的 `openbiox/Bizard` 或你个人平时收集的脚本库接进本地 SFL；`plot-agent` 只保留可清晰按 MIT 开源的规范、质检引擎和桥接脚本。
 
 ---
 
@@ -261,7 +317,7 @@ ln -s "$(pwd)/bio-code" ~/.agents/skills/bio-code
 ### 与其他公开仓库的分工
 
 - [`xiaojinlucky/skills`](https://github.com/xiaojinlucky/skills)：面向生物医学和生信研究生的通用科研思路技能（选题、开题、文献综合与答辩准备）。
-- **`xiaojinlucky/meta-bio-kit`**（本仓库）：用于单细胞和空间组学分析与审图的实战工具箱（已开源 `cherry-pick` 和 `bio-code`）。
+- **`xiaojinlucky/meta-bio-kit`**（本仓库）：用于单细胞和空间组学分析、代码拆分与出图质检的实战工具箱（已开源 `cherry-pick`、`bio-code` 和 `plot-agent`）。
 - [`xiaojinlucky/ai-paper-reading`](https://github.com/xiaojinlucky/ai-paper-reading)：用 AI 精读生命科学机制论文的方法、提示词和原文核查案例。
 
 ### 作者与交流

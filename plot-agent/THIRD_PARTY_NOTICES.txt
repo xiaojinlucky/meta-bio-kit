@@ -1,0 +1,25 @@
+Third-Party Notices
+===================
+
+`plot-agent` source code (`src/plotagent/`), Skill documents (`SKILL.md`, `README.md`, `references/`), and SFL bridge scripts (`scripts/sfl_bridge/`) are released under the MIT License (see repository root LICENSE).
+
+The following external Python packages and companion upstream repositories have their own independent licenses. Neither copyleft dependencies nor third-party plotting case files are bundled or relicensed inside this repository.
+
+External Python Dependencies (Installed Separately by User)
+---------------------------------------------------------
+
+- PyYAML (>=6): Palette registry loading — License: MIT
+- PyMuPDF (>=1.24,<2): Optional PDF vector/pixel inspection (`figure_lint`) and rendering (`trim_whitespace`) — License: Dual (GNU AGPL-3.0 or Artifex Commercial)
+- pdfCropMargins (>=2.0): Optional lossless PDF MediaBox/CropBox trimming (`trim_whitespace`) — License: GNU GPL-3.0
+- Pillow (>=10): Optional PNG ink-bounds metrics and cropping — License: MIT-CMU / HPND
+- pytest (>=8): Development and test execution — License: MIT
+
+Notice on copyleft optional runtimes: Installing `PyMuPDF` (GNU AGPL-3.0 unless using an Artifex commercial license) or `pdfCropMargins` (GNU GPL-3.0) adds those external packages to your own runtime environment under their respective licenses. This repository does not bundle, vendor, or relicense `PyMuPDF` or `pdfCropMargins`.
+
+Companion Upstream Repositories (Referenced by URL Only)
+--------------------------------------------------------
+
+- Scientific Figure Library (SFL): https://github.com/xuzhougeng/ScientificFigureLibrary
+  Local-first scientific figure library MCP server and app. Users install SFL separately from upstream.
+- Bizard (openbiox/Bizard): https://github.com/openbiox/Bizard
+  Open bioinformatics plotting gallery and Quarto tutorials (upstream declared CC-BY-NC for gallery/tutorial materials). Bridge scripts fetch assets directly from upstream to the user's own local SFL library without redistributing them here.
