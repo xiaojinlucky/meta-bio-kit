@@ -1,10 +1,10 @@
 ---
 name: plot-agent
-description: 制作、检查或修整科研数据图时使用：提供视觉规范、色板管理、PDF/源码静态检查（plotagent.figure_lint）与无损去白边，并配套 SFL 图库选图。不用于机制示意图生图、幻灯片排版或上游组学建模。
+description: 制作、检查或修整科研数据图时使用：提供画图前 plotdata 顶刊口径审计、真实顶刊参考资料强落锚、两轮 Cell 级视觉精修、视觉规范、色板管理、PDF/源码静态检查（plotagent.figure_lint）与无损去白边，并配套 SFL 图库选图。不用于机制示意图生图、幻灯片排版或上游组学建模。
 license: MIT
 compatibility: 核心检查与桥接能力支持 Windows、macOS、Linux（Python 3.10+）；PDF 矢量检查需单独安装 PyMuPDF，无损去白边可选 pdfCropMargins，图库检索可选配套开源 Scientific Figure Library（SFL）。
 metadata:
-  version: "1.0.0"
+  version: "1.4.0"
   category: scientific-research
 ---
 
@@ -16,6 +16,9 @@ metadata:
 
 | 使用场景 | 何时读取 | 文档位置 |
 |---|---|---|
+| 审核画图前 `plotdata` 结构口径、对标顶刊执行两轮盲审、或开展 Cell 7 维视觉与图注精修 | 画图前核对 `plotdata` 或成套图件深度审校精修时 | [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) |
+| 对标真实已发表顶刊原图、细胞注释参考表与实测色板（防空中楼阁） | 新建注释图、选配色、审 `plotdata` 或开展顶刊对标前 | [真实文献对标与防空中楼阁协议](references/real-paper-benchmarks.md) |
+| 规范主标题取舍、数据格式化展示文字与顶刊学术词表（禁草台班子自定义词） | 写标题、轴标、分面条、通路名或 `plot legend` 前 | [主标题与图面展示文字顶刊词表](references/display-text-lexicon.md) |
 | 确定期刊排版基线、配色持久化、各图型表达细节与修图边界 | 新建或精修论文图前 | [科研视觉规范与交付自查](references/cell-figure-guidelines.md) |
 | 明确图型选择前的数据口径、物理尺寸、缩放字号、图内 `plot legend` 与汇报版式 | 估算画布、调整图例或制作汇报版时 | [尺寸比例与图内图例规范](references/content-layout-and-guides.md) |
 | 根据数据结构确定几何图型，或组配中英文关键词检索图库 | 需要按数据形态选图时 | [22 类几何图型与检索词表](references/figure-taxonomy-22.md) |
@@ -28,13 +31,16 @@ metadata:
 - **已有脚本和出图时**：直接读取当前绘图脚本并打开已导出的图像文件，在保持统计口径、原始数值、分组和阈值完全不变的前提下修改视觉表达，不重走模板检索。
 - **新建数据图且已接入 SFL MCP 时**：先确认数据结构与对比关系，对照 [22 类几何图型与检索词表](references/figure-taxonomy-22.md) 组合关键词调用 `figure_library_search`（默认选 `single_panel` 独立单图；仅在用户明确要求组图时选 `multipanel`）。打开并核对候选预览图（`figure_library_get_candidate_images` 或 `figure_library_preview_exact_headless`）后再通过 `plan_materialize` / `apply_materialize` 取用，并在项目自己的脚本中适配真实数据；图库原件保持只读。
 - **新建数据图但未接入 SFL 时**：先写清一句话科学结论、单点含义与统计单位，按数据维度挑选对应原生画图函数，参照规范起草脚本。
+- **真实参考资料强落锚（聚焦可视化与 `plotdata`，禁空中楼阁）**：本技能只管图型、图面术语、实测配色与 `plotdata` 呈现（不承担上游细胞注释算法或分析/MVP 路线选型）。新建图表、选配色或宣称「顶刊惯例」前，按 [真实文献对标与防空中楼阁协议](references/real-paper-benchmarks.md) 先通过目录索引或关键词过滤只取 **Top 3–5 篇**同图型原图或实测色板（禁整库 PDF 全量读入上下文）；因出版商 PDF 正文图多为内嵌栅格，须将目标 1–3 页渲染为 `160–180 dpi` PNG 目视核对并注明 `[Journal Year, DOI, Fig. X]` 出处，未实查时须显式标注 `UNBENCHMARKED_PROVISIONAL`。
+- **画图前 `plotdata` 防呆与成套两轮审校**：新绘或修改前先确认无嵌套人群同轴混排、CI 与 `P` 口径一致、队列/模型名规范、前后端干净分离、跨库模块无撞名、跨阶段主线一致且源表可重建；进入成套图件顶刊对标审计或 Cell 7 维精修时，按 [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) 执行两轮审校与分层落地。
 
 ### 第二步：画布与图例硬规则
 
-- **文字与语言**：图内文字全部用简洁规范的英文，标题相对绘图区居中（ggplot2 设 `plot.title.position = "panel"`，Matplotlib 设 `ax.set_title(..., loc="center")`）；单图坐标轴或分面条已自明时可省略多余大标题。
-- **区分图内 `plot legend` 与图外 `figure legend / caption`**：图内的色条、点径和分类键只保留简短英文指标名（如 `Average expression`、`Percent expressed`、`Proportion (%)`）。禁止把代码筛选串、内部阶段缩写（如 `KO + Day3 expr + regulon`、`Stage2 tissue source`、`Mean logCP10K`、`Detected (%)`）、`Fraction (%)` 单位冲突、误差棒或排序说明塞进坐标轴或图内图例；统计定义、样本量、检验方法与作者年份一律留在图外图注段落。
-- **禁止画布底注与无依据装饰**：禁止在画布底部或角落印出 `Target pool:`、阈值筛选漏斗、分位数截断或后端状态文字；不把质控计数拆成额外散点形状，也不用 `jet` / `rainbow` 表达连续数值。
+- **文字与语言（默认无主标题，禁加粗/汇报句式）**：图内文字全部用简洁规范的 CNS 学术英语，按 [主标题与图面展示文字顶刊词表](references/display-text-lexicon.md) 显式映射后端字段。**正式废除「每图保留一行加粗主标题」旧规**：坐标轴、分面条或图例已自明时一律省略主标题（`title = NULL`）；仅多子图同轴消歧时保留 1–3 词常规字重纯名词对象短标（禁加粗、禁 `Comparison of`/`Top 10`/`vs`/`n =` 等汇报句式，相对绘图区居中）。
+- **区分图内 `plot legend` 与图外 `figure legend / caption`**：图内的色条、点径和分类键只保留简短英文指标名（如 `Average expression`、`Percent expressed`、`Proportion (%)`）。禁止把 `HALLMARK_*`/`GOBP_*`/`KEGG_*` 原始库前缀、后端 `snake_case` 字段、代码筛选串、内部阶段缩写（如 `KO + Day3 expr + regulon`、`Stage2 tissue source`、`Mean logCP10K`、`Detected (%)`）、`Fraction (%)` 单位冲突、误差棒或排序说明塞进坐标轴或图内图例；统计定义、样本量、检验方法与作者年份一律留在图外 `figure legend / caption`。
+- **禁止自定义指标、小图案与画布底注**：禁止自造无文献背书的复合指标、装饰小图标/统计摘要盒、画布底注（`Target pool:`、阈值漏斗、分位数截断或后端状态文字）；不把质控计数拆成额外散点形状，也不用 `jet` / `rainbow` 表达连续数值。
 - **固定配色与独立导出**：同一课题共用的分类颜色通过具名映射持续复用，不随子集筛选重新抽色；默认逐 panel 独立导出可编辑矢量 PDF（R 用 `cairo_pdf` 或 `svglite` 且禁用 `showtext`，Matplotlib 设 `pdf.fonttype = 42`）和同 layout 的 300 dpi PNG。
+- **物理线宽、字体上下标与标题克制**：R `cairo_pdf` 统一用 `lw_pt <- function(pt) pt / ggplot2::.pt` 与 `stroke_pt <- function(pt) 1.506 * lw_pt(pt)`（禁局部除 `0.75` 或裸写 `stroke = 0.65`），实测可见描边 `0.50–1.50 pt`；人类基因斜体，蛋白/调控子用正体单串 `TF(+)`（`parse = FALSE`）；Linux `cairo_pdf` 纯 `Arial` 上下标改用 `paste()` 纯 Unicode `plotmath`（禁 `%*%`/`~` 嵌入 `SymbolMT`），父字号 `≥ 10.0 pt`；轴标/分面条自明时默认省略主标题（`OMIT`），确需标题 `≤ 33` 字符且不含 `(n = ...)` 或 `vs`。
 
 ### 第三步：运行确定性检查与去白边
 
@@ -44,12 +50,12 @@ metadata:
 python -m plotagent.figure_lint --profile journal_final CANDIDATE.pdf SCRIPT.R
 ```
 
-- **Tier-1 阻断项（必须修掉才能交付）**：包括矢量文字层缺失（`text_layer_present`、`code_no_showtext`、`code_pdf_fonttype42`）、画布中文、文字彼此重叠或压到矢量线条（`text_overlap`、`text_vector_line_collision`）、文字或墨迹碰边裁切、非规范 `plot legend` / 轴文案、画布底注、字号越界、非无衬线字体及外围白边超标（`no_excessive_whitespace`：单边白边 > 10% 或总外框空白 > 22%）。
-- **无损裁白边与重检**：若四周空白超标，先收紧绘图脚本外边距，再执行 `python -m plotagent.trim_whitespace CANDIDATE.pdf --sync-png`（保留矢量文字层和 4 pt 均匀留白）并重跑 `figure_lint`。
+- **Tier-1 阻断项（必须修掉才能交付）**：包括矢量文字层缺失（`text_layer_present`、`code_no_showtext`、`code_pdf_fonttype42`）、画布中文、文字彼此重叠或压到矢量线条（`text_overlap`、`text_vector_line_collision`）、文字或墨迹碰边裁切、非规范 `plot legend` / 轴文案、画布底注、字号越界、非无衬线字体及外围白边超标（`no_excessive_whitespace`：单边白边 > 10% 或总外框空白 > 22%）。批检脚本须兼容 `BLOCK` 退出码 `1` 及 JSON 顶层为单元素 `list`。
+- **无损裁白边与重检**：若四周空白超标，先收紧绘图脚本外边距，再执行 `python -m plotagent.trim_whitespace CANDIDATE.pdf --sync-png`（保留矢量文字层和 4 pt 均匀留白；无主标题分面图配 `--pad-pt 6.0`）并重跑 `figure_lint`。
 - **Tier-2 几何提醒**：同行标签净距过小、纵向压叠或长文本提示等，结合实际画面调整换行与留白。
 
 ### 第四步：打开真图核对与交付收口
 
-- 打开导出的 PDF 与 PNG 确认最终呈现：文字清晰可辨、坐标对齐、图例不遮挡数据、配色和点径大小编码准确。技术检查通过不能替代人眼核图；宿主不具备看图能力时如实说明视觉核验未完成。
+- 打开导出的 PDF 与 PNG 确认最终呈现：自动化 `ALLOW` **不会拦截**分面 `NA` 塌陷、自由分面 `drop = FALSE` 复制标签、`ggrepel` 引线穿首字母、窄分面条裁字或框内文字贴边，必须真图肉眼复检（详见 [科研视觉规范与交付自查](references/cell-figure-guidelines.md) §3.1），并确认零残留 `Rplots.pdf`；宿主不具备看图能力时如实说明视觉核验未完成。
 - 禁止为让检查通过而偷偷缩小字号、裁剪掉有效标签或修改分析数值。
 - 交付时简洁列出修改点、保持不变的科学事实、输出文件路径、实际检查结果和任何未验证项。

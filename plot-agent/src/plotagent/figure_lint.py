@@ -124,6 +124,25 @@ NONSTANDARD_CANVAS_TEXT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.I,
         ),
     ),
+    (
+        "raw_database_pathway_id",
+        re.compile(r"\b(?:HALLMARK|GOBP|GOMF|GOCC|KEGG|REACTOME|BIOCARTA|PID)_[A-Z0-9_]{3,}\b"),
+    ),
+    (
+        "backend_snake_case_field",
+        re.compile(
+            r"\b(?:avg_log2FC|p_val_adj|padj_val|pct_expr|cell_prop|seurat_clusters|subcluster_id|cluster_id|donor_id|sample_type)\b",
+            re.I,
+        ),
+    ),
+    (
+        "software_or_pipeline_label_on_canvas",
+        re.compile(
+            r"\b(?:CellChat|Seurat|WGCNA|hdWGCNA|SCENIC|pySCENIC|CopyKAT|inferCNV|LIANA|NicheNet|Monocle\d*|Harmony)\s+"
+            r"(?:pathway|signaling|calls?|clusters?|modules?|regulons?|interactions?|pseudotime|umap|analysis|results?|plot|heatmap|dotplot)\b",
+            re.I,
+        ),
+    ),
 )
 
 
@@ -133,6 +152,51 @@ def _match_all_nonstandard_canvas_text(text: str) -> list[tuple[str, str]]:
         return []
     hits: list[tuple[str, str]] = []
     for category, pattern in NONSTANDARD_CANVAS_TEXT_PATTERNS:
+        m = pattern.search(cleaned)
+        if m:
+            hits.append((category, m.group(0)))
+    return hits
+
+
+REPORT_STYLE_TITLE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "report_sentence_title_opener",
+        re.compile(
+            r"^(?:Comparison|Distribution|Differential\s+expression|Correlation|Association|"
+            r"Enrichment\s+analysis|Analysis|Overview|Landscape|Summary|Evaluation|Validation|"
+            r"Profiling|Characterization)\s+(?:of|between|across|in)\b",
+            re.I,
+        ),
+    ),
+    (
+        "top_n_report_title",
+        re.compile(r"^Top\s+\d+\s+(?:enriched|differentially|upregulated|downregulated|significant|marker)\b", re.I),
+    ),
+    (
+        "report_style_title_suffix",
+        re.compile(
+            r"\b(?:proportion|expression|enrichment|abundance|pathway|subcluster)\s+"
+            r"(?:comparison|analysis|overview|landscape|distribution)\s*$",
+            re.I,
+        ),
+    ),
+    (
+        "sample_size_in_title",
+        re.compile(r"\(\s*n\s*=\s*\d+", re.I),
+    ),
+    (
+        "vs_shorthand_in_title",
+        re.compile(r"\bvs\.?\b", re.I),
+    ),
+)
+
+
+def _match_report_style_title(text: str) -> list[tuple[str, str]]:
+    cleaned = " ".join(text.split())
+    if not cleaned:
+        return []
+    hits: list[tuple[str, str]] = []
+    for category, pattern in REPORT_STYLE_TITLE_PATTERNS:
         m = pattern.search(cleaned)
         if m:
             hits.append((category, m.group(0)))
@@ -1289,6 +1353,35 @@ def lint_pdf(
             over[:10] or [{"text": t.text, "size_pt": round(t.size, 2)} for t in titles[:6]],
         ))
 
+        # tier1 / 严禁“草台班子”汇报陈述式主标题（默认省略主标题；仅多图同轴消歧时留 1–3 词常规字重对象短标）
+        page_heights = {p["page"]: float(p["height_pt"]) for p in pages_meta}
+        report_title_hits = []
+        seen_rt: set[tuple[int, str, str]] = set()
+        for t in titles:
+            ph = page_heights.get(t.page, 0.0)
+            if ph > 0 and t.bbox[1] > ph * 0.35:
+                continue
+            if abs(t.direction[0]) <= 0.7:
+                continue
+            t_txt = t.text.strip()
+            for cat, matched in _match_report_style_title(t_txt):
+                key = (t.page, cat, matched.lower())
+                if key not in seen_rt:
+                    seen_rt.add(key)
+                    report_title_hits.append({
+                        "category": cat,
+                        "text": t_txt[:100],
+                        "matched": matched,
+                        "size_pt": round(t.size, 2),
+                        "page": t.page,
+                    })
+        findings.append(Finding(
+            "no_report_style_main_title", 1, "FAIL" if report_title_hits else "PASS",
+            f"顶部疑似汇报/草台班子主标题（{len(report_title_hits)} 处）；单图轴标/分面自明时默认省略主标题（title = NULL），确需消歧仅留 1–3 词对象短标"
+            if report_title_hits else "顶部无汇报陈述式主标题",
+            report_title_hits[:10],
+        ))
+
         # tier1 / 画布尺寸与比例
         bad_canvas = [
             p for p in pages_meta
@@ -1641,6 +1734,48 @@ def lint_source(source_path: str | Path) -> dict[str, Any]:
         bad_label_hits[:10],
     ))
 
+    # 源码侧主标题专项硬门禁：仅检查显式主标题参数/调用（ggtitle / set_title / suptitle / plt.title / labs(title=...) / ax.set(title=...)），
+    # 不检查 guide_legend(title=...) / scale_*(name=...) 等图例标题。
+    main_title_calls = re.compile(r"\b(?:ggtitle|set_title|suptitle|plt\.title)\s*\(", re.I)
+    main_title_kw_calls = re.compile(r"\b(?:labs|ax\.set)\s*\(", re.I)
+    title_lits: list[dict[str, Any]] = []
+    seen_tl: set[int] = set()
+    for start, end in _source_call_ranges(code, main_title_calls):
+        for lit in _source_literal_values(literals, start, end):
+            if lit["start"] not in seen_tl:
+                prefix = code[max(start, lit["start"] - 40):lit["start"]]
+                if re.search(r"(?:fontweight|weight|loc|family|color|colour|ha|va|fontname)\s*=\s*$", prefix, re.I):
+                    continue
+                seen_tl.add(lit["start"])
+                title_lits.append(lit)
+    for start, end in _source_call_ranges(code, main_title_kw_calls):
+        for lit in _source_literal_values(literals, start, end):
+            if lit["start"] not in seen_tl:
+                prefix = code[max(start, lit["start"] - 30):lit["start"]]
+                if re.search(r"\btitle\s*=\s*$", prefix, re.I):
+                    seen_tl.add(lit["start"])
+                    title_lits.append(lit)
+    bad_title_hits = []
+    seen_bt: set[tuple[int, str, str]] = set()
+    for lit in title_lits:
+        for cat, matched in _match_report_style_title(lit["value"]):
+            loc = _line_location(text, lit["start"])
+            key = (loc["line"], cat, matched.lower())
+            if key not in seen_bt:
+                seen_bt.add(key)
+                bad_title_hits.append({
+                    **loc,
+                    "category": cat,
+                    "matched": matched,
+                    "literal": lit["value"][:100],
+                })
+    findings.append(Finding(
+        "code_no_report_style_main_title", 1, "FAIL" if bad_title_hits else "PASS",
+        f"绘图源码主标题出现 {len(bad_title_hits)} 处汇报/草台班子句式（默认应 title = NULL；仅同轴消歧时留 1–3 词常规字重对象短标）"
+        if bad_title_hits else "绘图源码无汇报陈述式主标题",
+        bad_title_hits[:10],
+    ))
+
     # matplotlib 必须嵌入 TrueType，否则文字层不可靠；字符串值已单独保留。
     if re.search(r"\bmatplotlib\b|\bpyplot\b", code, re.I):
         ok = re.search(r"pdf\.fonttype\s*\]?\s*[=:]\s*42", code, re.I)
@@ -1677,6 +1812,8 @@ def lint_source(source_path: str | Path) -> dict[str, Any]:
             if re.search(r"(?:axes\.(?:labelweight|titleweight)|font\.weight)\s*=?\s*['\"]?\s*$", prefix, re.I):
                 heuristic_hits.setdefault("code_no_mechanical_bold", []).append(_line_location(text, literal["start"]))
             elif re.search(r"(?:axis\.text(?:\.[xy])?|axis\.title(?:\.[xy])?|plot\.title|legend\.(?:text|title)|(?<![\w.])text)\s*=\s*element_text\([^)]*face\s*=\s*$", prefix, re.I):
+                heuristic_hits.setdefault("code_no_mechanical_bold", []).append(_line_location(text, literal["start"]))
+            elif re.search(r"\b(?:set_title|suptitle|plt\.title)\s*\([^;\n)]*(?:fontweight|weight)\s*=\s*$", prefix, re.I):
                 heuristic_hits.setdefault("code_no_mechanical_bold", []).append(_line_location(text, literal["start"]))
             else:
                 same_line = [item["value"].strip().lower() for item in literals if item["line"] == literal["line"]]

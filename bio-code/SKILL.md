@@ -4,7 +4,7 @@ description: 编写、重构或注释科研与生信分析脚本（R、Python、
 license: MIT
 compatibility: 核心规范与脚本检查器（scripts/audit_bio_script.py）仅依赖 Python 3.10+ 标准库，宿主中立，支持 Windows / macOS / Linux；导出 PDF 后可选使用开源工具 pdfCropMargins 无损裁切多余白边。
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
   category: scientific-research
 ---
 

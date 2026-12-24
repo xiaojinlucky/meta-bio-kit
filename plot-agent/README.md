@@ -14,7 +14,8 @@
 
 ## 包含哪些核心能力
 
-- **30 条确定性 PDF 与源码静态检查（`plotagent.figure_lint`）**：不依赖大模型看图碰运气，直接读取 PDF 矢量对象、坐标变换和栅格像素，核实文字彼此是否重叠、标签是否压到坐标轴或数据线、字号是否越界、是否用了无衬线字体、文字层有没有被 `showtext` 破坏、图内 `plot legend` 有没有混入脚本拼接串或内部缩写、画布底边有没有残留方法注脚，以及四周白边是否超宽（单侧超过 10% 或总外围空白超过 22% 即报错阻断）。
+- **画图前 `plotdata` 顶刊口径审计、Cell 7 维双轮视觉精修与真实发表文献防空中楼阁协议**：明确区分上游统计与下游呈现边界，附真实出版 PDF 栅格陷阱提示、三类可视化参考桶、先查索引过滤 Top 3–5 篇再按需渲染 `160 dpi` 原页快照模板与可复用的双轮盲审台账规范。
+- **确定性 PDF 与源码静态检查（`plotagent.figure_lint`）**：不依赖大模型看图碰运气，直接读取 PDF 矢量对象、坐标变换和栅格像素，核实文字彼此是否重叠、标签是否压到坐标轴或数据线、字号是否越界、是否用了无衬线字体、文字层有没有被 `showtext` 破坏、是否出现汇报句式主标题（`no_report_style_main_title` / `code_no_report_style_main_title`）、图内 `plot legend` 有没有混入原始库前缀（`HALLMARK_*`/`GOBP_*`/`KEGG_*`）、后端 `snake_case` 字段、软件名占轴、脚本拼接串或内部缩写、画布底边有没有残留方法注脚，以及四周白边是否超宽（单侧超过 10% 或总外围空白超过 22% 即报错阻断）。
 - **无损裁切多余白边（`plotagent.trim_whitespace`）**：先收紧脚本边距，再调用 `pdfCropMargins`（或 `PyMuPDF` 回退路线）紧裁 PDF 页面裁切框（`MediaBox`/`CropBox`），保留可编辑文字层和 4 pt 均匀留白，可选同步输出 300 dpi 预览 PNG。
 - **8 套开源候选色板与结构化规格表**：`palette_registry.py` 收录 `crameri`、`scico`、`cmocean`、`scicomap`、`viridis`、`colorspace_hcl`、`okabe_ito` 与 `paul_tol`，覆盖定性、顺序、发散等常用科研色带。
 - **22 类几何分类体系与 SFL 桥接脚本（`scripts/sfl_bridge/`）**：提供 `collect_bizard.py`（从上游公开仓库拉取 `openbiox/Bizard` 目录、图片与 `.qmd` 教程）、`prepare_local_cases.py`（将你本地文件夹按 22 类几何体系打包成清单与检索表）以及 `publish_to_sfl.mjs`（先在隔离沙箱演练、再安全写入本地 SFL 库，重复运行不会产生重复条目）。
@@ -88,6 +89,9 @@ PYTHONPATH=src pytest tests -q
 
 ### 想改一条规则去哪里找
 
+- 改动画图前 `plotdata` 顶刊口径审计、双轮盲审台账与纯 `Arial` 上下标 / `CairoPDF` 物理线宽铁律：看 `references/plotdata-and-visual-audit.md`。
+- 改动真实已发表文献对标协议、防空中楼阁门禁与原页快照模板：看 `references/real-paper-benchmarks.md`。
+- 改动主标题取舍、数据格式化→顶刊展示文字字典与反“草台班子”自定义词规范：看 `references/display-text-lexicon.md`。
 - 改动期刊字体、配色体系、不同图型表达规则或修图禁区：看 `references/cell-figure-guidelines.md`。
 - 改动物理尺寸、PPT 字号或画布拦截例句：看 `references/content-layout-and-guides.md`，同步检查 `src/plotagent/data/visual_rulebook.json`。
 - 调整机器检查阈值或屏蔽正则：看 `src/plotagent/figure_lint.py` 并在 `tests/` 下补充负向测试。

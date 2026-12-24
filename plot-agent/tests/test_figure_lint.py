@@ -846,3 +846,86 @@ def test_nonstandard_plot_legend_and_axis_text_in_source(tmp_path):
     good_report = lint_source(good_r)
     assert status_of(good_report, "code_no_nonstandard_plot_legend_or_axis_text") == "PASS", good_report["findings"]
     assert good_report["summary"]["gate"] == "ALLOW"
+
+
+def test_raw_database_id_backend_column_and_software_axis_blocked(tmp_path):
+    pdf = tmp_path / "raw_db_bad.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=420, height=300)
+    page.insert_text((30, 60), "HALLMARK_EPITHELIAL_MESENCHYMAL_TRANSITION", fontsize=9, fontname="helv")
+    page.insert_text((30, 90), "avg_log2FC", fontsize=9, fontname="helv")
+    page.insert_text((30, 120), "CellChat signaling", fontsize=9, fontname="helv")
+    doc.save(pdf)
+    doc.close()
+
+    report = lint_pdf(pdf)
+    rule_map = {f["rule"]: f for f in report["findings"]}
+    f = rule_map["no_nonstandard_plot_legend_or_axis_text"]
+    assert f["status"] == "FAIL"
+    cats = {item["category"] for item in f["locations"]}
+    assert "raw_database_pathway_id" in cats
+    assert "backend_snake_case_field" in cats
+    assert "software_or_pipeline_label_on_canvas" in cats
+
+    good_pdf = tmp_path / "raw_db_good.pdf"
+    doc2 = pymupdf.open()
+    p2 = doc2.new_page(width=420, height=300)
+    p2.insert_text((30, 60), "Epithelial-mesenchymal transition", fontsize=9, fontname="helv")
+    p2.insert_text((30, 90), "UMAP_1 | c01_Bn_TCL1A | Signaling pathway", fontsize=9, fontname="helv")
+    doc2.save(good_pdf)
+    doc2.close()
+    assert status_of(lint_pdf(good_pdf), "no_nonstandard_plot_legend_or_axis_text") == "PASS"
+
+
+def test_report_style_main_title_blocked_in_pdf_and_source(tmp_path):
+    bad_pdf = tmp_path / "bad_title.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=420, height=300)
+    page.insert_text((40, 28), "Comparison of CAF proportions across groups", fontsize=12, fontname="helv")
+    page.insert_text((40, 120), "Proportion (%)", fontsize=9, fontname="helv")
+    doc.save(bad_pdf)
+    doc.close()
+    rep_bad = lint_pdf(bad_pdf)
+    assert status_of(rep_bad, "no_report_style_main_title") == "FAIL"
+    assert rep_bad["summary"]["gate"] == "BLOCK"
+
+    good_pdf = tmp_path / "good_title.pdf"
+    doc2 = pymupdf.open()
+    p2 = doc2.new_page(width=420, height=300)
+    p2.insert_text((160, 28), "CD8+ T cells", fontsize=11, fontname="helv")
+    p2.insert_text((40, 120), "Proportion (%)", fontsize=9, fontname="helv")
+    doc2.save(good_pdf)
+    doc2.close()
+    assert status_of(lint_pdf(good_pdf), "no_report_style_main_title") == "PASS"
+
+    bad_r = write_src(
+        tmp_path,
+        "bad_title.R",
+        'p + labs(title = "Top 10 enriched pathways in Epi01")\n'
+        'p + ggtitle("Fib01 vs Fib02 (n = 7)")\n',
+    )
+    rep_r = lint_source(bad_r)
+    assert status_of(rep_r, "code_no_report_style_main_title") == "FAIL"
+    assert rep_r["summary"]["gate"] == "BLOCK"
+
+    good_py = write_src(
+        tmp_path,
+        "good_title.py",
+        "import matplotlib as mpl\nmpl.rcParams['pdf.fonttype'] = 42\n"
+        "ax.set_title('TCGA-BRCA', loc='center')\n",
+    )
+    rep_py = lint_source(good_py)
+    assert status_of(rep_py, "code_no_report_style_main_title") == "PASS"
+    assert rep_py["summary"]["gate"] == "ALLOW"
+
+
+def test_set_title_bold_flagged_as_mechanical_bold(tmp_path):
+    src = write_src(
+        tmp_path,
+        "bold_title.py",
+        "import matplotlib as mpl\nmpl.rcParams['pdf.fonttype'] = 42\n"
+        "ax.set_title('Tumors', fontweight='bold')\n",
+    )
+    rep = lint_source(src)
+    assert status_of(rep, "code_no_mechanical_bold") == "FAIL"
+    assert rep["summary"]["gate"] == "ALLOW"

@@ -342,7 +342,11 @@
     "allow_internal_footer": false,
     "allow_processing_log_or_explanation": false,
     "legend_is_not_caption": true,
-    "title_is_object_or_metric_only": true
+    "title_is_object_or_metric_only": true,
+    "default_title_policy": "omit_when_axes_or_facets_self_explanatory",
+    "allow_bold_main_title": false,
+    "allow_custom_metrics_or_decorative_icons": false,
+    "display_text_must_match_published_cns_lexicon": true
   },
   "labeling": {
     "high_cluster_embedding": "direct_label_preferred_over_long_legend",

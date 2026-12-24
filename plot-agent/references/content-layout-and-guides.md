@@ -27,23 +27,35 @@
 
 - **论文成图字号换算**：出版可读性以**最终放进稿件后的实际字号**为准。参考起点为普通注释与刻度 7 pt、坐标轴标题与分图号 8 pt，通常在最终尺寸 7–12 pt 范围内统筹搭配。如果一张宽 85 mm 的源图放进多panel 排版后会等比缩到 60 mm（缩放比约 `0.706`），源脚本就得把普通字提高到约 `9.9–11.3 pt`，最终缩完才不会低于 7 pt。
 - **PPT 汇报专门排版**：在幻灯片一页里横向并排 4 张小图（1×4 或 2×4）时，缩小的论文图往往会糊掉。面向汇报时按幻灯片里图片框的真实宽高重新设定文字：普通标签目标 **16–20 pt**，刻度和图例不低于 **14 pt**；如果四列实在放不下全部科学标签，拆两页放，不要把图压成看不清字的小缩略图。
-- **线条参考默认值**：坐标轴线宽 `0.75 pt`、短刻度 `0.5 pt`、主要数据折线 `1.0 pt`、误差棒 `0.8 pt`。
+- **线条参考默认值与 `CairoPDF` 1:1 换算**：坐标轴线宽 `0.75 pt`、短刻度 `0.5 pt`、主要数据折线 `1.0 pt`、误差棒 `0.8 pt`。R `cairo_pdf` 统一用 `lw_pt <- function(pt) pt / ggplot2::.pt` 与 `stroke_pt <- function(pt) 1.506 * lw_pt(pt)`（禁局部再除 `0.75` 或裸写 `stroke = 0.65`），最终以 PyMuPDF 实测 PDF 描边为准；含上下标的 `plotmath` 父字号须设 **`≥ 10.0–10.4 pt`**，防止上下标缩低于 7 pt。
 - **紧边距与无损裁白边**：先把绘图代码自身的多余边距收紧（ggplot2 用 `plot.margin = margin(3, 3, 3, 3, "pt")`，Matplotlib 用 `bbox_inches = "tight", pad_inches = 0.04`，R 基础图或 CellChat 用 `par(mar = c(0.4, 0.4, 1.2, 0.4))`）。如果导出后仍被 `figure_lint` 的 `no_excessive_whitespace` 拦下（单侧空白 > 10% 或四周总空白 > 22%），跑一次 `python -m plotagent.trim_whitespace figure.pdf --sync-png`，在保留可编辑矢量文字层和 4 pt 均匀边界的前提下紧裁外框，再重新跑 `figure_lint` 验证。
 
 ## 4. 严格隔离图内 `plot legend` 与图外 `figure legend / caption`
 
-这是本规范最硬的边界，R/Python 源码和导出 PDF 都会逐图拦截违规文本：
+这是本规范最硬的边界，R/Python 源码和导出 PDF 都会逐图拦截违规文本（完整数据格式化→顶刊学术词对照见 [主标题与图面展示文字顶刊词表](display-text-lexicon.md)）：
 
-- **图内 `plot legend` 只承担视觉映射**：画布内的连续色条、点大小刻度、分组色块标题，统一使用规范简短的学术英语，例如 `Average expression`、`Percent expressed`、`Percentage`、`Proportion (%)`、`GeneActivity (Z-score)`、`Modality`。分类标签或分面标题本身已经说清楚意思时，可以直接省略冗余的图例标题或顶部总标题。
+- **图内 `plot legend` 只承担视觉映射**：画布内的连续色条、点大小刻度、分组色块标题，统一使用规范简短的学术英语，例如 `Average expression`、`Percent expressed`、`Percentage`、`Proportion (%)`、`GeneActivity (Z-score)`、`Modality`。分类标签或分面标题本身已经说清楚意思时，可以直接省略冗余的图例标题或顶部总标题（**默认无主标题，禁加粗/汇报句式主标题**）。
 - **哪些词严禁进画布**（全部移去图外图注段落 `figure legend / caption`）：
-  - 脚本式条件拼接和内部阶段缩写：`KO + Day3 expr + regulon`、`Stage2 tissue source`、`Mean logCP10K`、`Detected (%)`、`Avg. expr`。
-  - 自相矛盾或非标准单位写法：`Fraction of cells (%)`（要么用 0–1 的 `Fraction`，要么用 0–100 的 `Proportion (%)`）、硬写 `log2FC`（可用标准词组 `log2 fold change` 或渲染下标形式）。
-  - 统计细节、排序声明、外部文献出处和剧透括号：`(mean ± SEM)`、`95% CI`、`ordered by score`、`in Author 2025`、`(3/3)`、`(Stage2 peak)`、`n.s.`。
+  - 原始数据库全大写下划线 ID、后端 `snake_case` 列名与汇报式主标题：`HALLMARK_*`、`GOBP_*`、`GOMF_*`、`GOCC_*`、`KEGG_*`、`REACTOME_*`、`avg_log2FC`、`p_val_adj`、`cell_prop`、`Comparison of ...`、`Top 10 enriched ...`、`... comparison/overview`。
+  - 脚本式条件拼接、内部阶段缩写与软件/算法名：`KO + Day3 expr + regulon`、`Stage2 tissue source`、`Mean logCP10K`、`Detected (%)`、`Avg. expr`、`CellChat` / `CopyKAT` / `WGCNA` / `LIANA` / `NicheNet` / `Geneformer` 等占主标题或轴名（改用纯生物学量，软件名入图注）。
+  - 自相矛盾或非标准单位写法：`Fraction of cells (%)`（要么用 0–1 的 `Fraction`，要么用 0–100 的 `Proportion (%)`）、硬写 `log2FC`（用 `log2 fold change` 或 `paste("log"["2"], " fold change")`）、数值前导 `+` 号；全套图表达比例统一保留 1 种词表。
+  - 统计细节、排序声明、外部文献出处、未核实杜撰名和剧透括号：`(mean ± SEM)`、`95% CI`、`ordered by score`、`in Author 2025`、`(3/3)`、`(Stage2 peak)`、`n.s.`；公共队列未核实正式临床试验名时保留规范数据库编号，严禁凭空杜撰。
   - 图底与角落注释串：`Target pool:`、`clipped to quantiles`、`score >= 0.5` 等内部流程说明。
 
 ### 4.1 图例排版与原生对齐约定
 
-- **单行底图例紧凑排布**：画在图下方的单个分类变量图例默认单行紧凑排开，共享标题放在同一行，位于完整横轴刻度文字和轴标题下方 **2–6 pt** 处；不要自己凭空加 `ncol = 2` 强制折行，也不要用大负偏移量把图例扯到画布外。如果分类太多导致单行确实挤不下，改为放到右侧留白区纵排。
+- **单行底图例紧凑排布与实墨净距**：画在图下方的单个分类变量图例默认单行紧凑排开，共享标题放在同一行，位于完整横轴刻度文字和轴标题下方 **2–6 pt（以导出 PDF 实墨净距为准）**；注意 ggplot2 `legend.box.spacing = unit(4, "pt")` 因字形留白常实测渲染出 `6.75–7.38 pt`，须从 `2–3 pt` 试排并实测。不要凭空加 `ncol = 2` 强制折行或用大负偏移拉出画布；单行挤不下时移至右侧留白区纵排。
+- **复合面板按子图拆分图例**：左降维图 + 右组成柱等复合面板，严禁在底部堆 3 行共享图例，须按各自子图就近拆分（如左下单行 + 右侧竖排）。
 - **分变量拆分图例**：颜色编码、点半径标尺和特殊标记分开成块，各自保留真实数值或面积变换，不要把两种不同单位的图例硬塞在同一行里。
 - **热图色条贴合数据区**：用 `ComplexHeatmap` 的 `align_heatmap_legend` / `annotation_legend_side`、ggplot2 原生 `guides()` 或 Matplotlib `GridSpec` 让右侧连续色条和热图数据主体顶边或垂直中线对齐，不因左侧行名变长就把色条挤掉到右下角空白里。
 - **图内放置限制**：只允许把图例放到真正空着的背景角落里；只要和任何散点、箱体、拟合线或文本标签挨上或遮挡，就搬到图外对齐区域。
+
+### 4.2 *Cell* 级图外 `Figure Legend` 必备 7 要素与数值同步检查
+
+1. **双层样本量**：细胞/核数 + 供体数；队列数 + 患者数（清楚区分重复单位）；
+2. **几何与误差定义**：箱线中位/四分位/须端/离群点定义、误差棒与置信带含义；
+3. **归一化、缩放与评分方法**：明确对数变换、Z-score 或基因集评分算法；
+4. **统计检验与多重校正**：双侧/单侧、检验名称、校正方法及校正范围；
+5. **坐标裁窗说明**：若截断坐标轴须写明上下限及窗外样本/细胞占比；
+6. **状态与符号释义**：空格、灰点、零值、未评估短横及三态符号定义；
+7. **图面—图注数值 100% 同步**：每次重绘或切换检验实现（如 `wilcox.test(exact = FALSE)`）后，必须重新核齐图注统计值与图面实测值，并扫描 0 中文、0 内部代号与 0 敏感信息。
