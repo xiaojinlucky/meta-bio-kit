@@ -460,6 +460,13 @@
       "title": "多图卡节点（16 张）双栏 CSS Grid 轨道防撑宽越界、步骤芯片条横滚与窄屏复位保护",
       "category": "dual_column_layout",
       "kind": "dual_column_overflow_guard"
+    },
+    {
+      "id": "RC26",
+      "title": "单主估计值森林图阻断 Raw/Unadjusted+Partial/Adjusted 双口径叠画，并校验同课题同图型纵向一致性（v3.4.3）",
+      "category": "dual_axis_consistency",
+      "kind": "dual_estimate_and_suite_consistency",
+      "expect_skill_version": "3.4.3"
     }
   ]
 }

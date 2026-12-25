@@ -929,3 +929,149 @@ def test_set_title_bold_flagged_as_mechanical_bold(tmp_path):
     rep = lint_source(src)
     assert status_of(rep, "code_no_mechanical_bold") == "FAIL"
     assert rep["summary"]["gate"] == "ALLOW"
+
+
+def _insert_unicode_text(page: pymupdf.Page, point: tuple[float, float], text: str, fontsize: float = 9) -> None:
+    """Insert text using a Unicode TTF (Arial/DejaVuSans) when available so Greek glyphs like ρ survive PDF extraction."""
+    if any(ord(ch) > 127 for ch in text):
+        import shutil
+        import subprocess
+
+        candidates: list[Path] = [
+            Path("C:/Windows/Fonts/arial.ttf"),
+            Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+            Path("/usr/share/fonts/truetype/msttcorefonts/Arial.ttf"),
+            Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+            Path("/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+            Path("/usr/share/fonts/dejavu/DejaVuSans.ttf"),
+        ]
+        fc = shutil.which("fc-match")
+        if fc:
+            for family in ("Arial", "Liberation Sans", "DejaVu Sans"):
+                try:
+                    out = subprocess.check_output([fc, "-f", "%{file}", family], text=True, stderr=subprocess.DEVNULL).strip()
+                    if out:
+                        candidates.insert(0, Path(out))
+                except Exception:
+                    pass
+        for candidate in candidates:
+            if candidate.is_file():
+                page.insert_text(point, text, fontsize=fontsize, fontname="ArialUni", fontfile=str(candidate))
+                return
+    page.insert_text(point, text, fontsize=fontsize, fontname="helv")
+
+
+@pytest.mark.parametrize("raw_lbl,adj_lbl", [
+    ("Raw ρ", "Partial ρ"),
+    ("Raw rho", "Partial rho"),
+    ("Raw r", "Partial r"),
+    ("Unadjusted OR", "Adjusted OR"),
+    ("Unadjusted HR", "Adjusted HR"),
+    ("Crude OR", "Adjusted OR"),
+    ("Crude HR", "Adjusted HR"),
+])
+def test_dual_raw_adjusted_forest_blocked_in_pdf(tmp_path, raw_lbl, adj_lbl):
+    pdf = tmp_path / f"dual_{raw_lbl.replace(' ', '_')}.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=420, height=260)
+    _insert_unicode_text(page, (30, 60), raw_lbl, fontsize=9)
+    _insert_unicode_text(page, (150, 60), adj_lbl, fontsize=9)
+    page.insert_text((30, 120), "Fixed-effect summary", fontsize=9, fontname="helv")
+    doc.save(pdf)
+    doc.close()
+
+    rep = lint_pdf(pdf, PROFILE_JOURNAL_FINAL)
+    assert status_of(rep, "no_defensive_dual_raw_adjusted_forest") == "FAIL"
+    assert "no_defensive_dual_raw_adjusted_forest" in rep["summary"]["tier1_failed_rules"]
+    assert rep["summary"]["gate"] == "BLOCK"
+
+
+def test_dual_raw_adjusted_wrapped_and_split_spans_blocked_in_pdf(tmp_path):
+    pdf_wrap = tmp_path / "dual_wrap.pdf"
+    doc = pymupdf.open()
+    p = doc.new_page(width=420, height=260)
+    p.insert_text((40, 60), "Unadjusted", fontsize=9, fontname="helv")
+    p.insert_text((40, 71), "OR", fontsize=9, fontname="helv")
+    p.insert_text((140, 60), "Adjusted", fontsize=9, fontname="helv")
+    p.insert_text((140, 71), "OR", fontsize=9, fontname="helv")
+    doc.save(pdf_wrap)
+    doc.close()
+    assert status_of(lint_pdf(pdf_wrap, PROFILE_JOURNAL_FINAL), "no_defensive_dual_raw_adjusted_forest") == "FAIL"
+
+    pdf_split = tmp_path / "dual_split.pdf"
+    doc2 = pymupdf.open()
+    p2 = doc2.new_page(width=420, height=260)
+    p2.insert_text((40, 60), "Raw", fontsize=9, fontname="helv")
+    p2.insert_text((60, 60), "r", fontsize=9, fontname="heit")
+    p2.insert_text((140, 60), "Partial", fontsize=9, fontname="helv")
+    p2.insert_text((171, 60), "r", fontsize=9, fontname="heit")
+    doc2.save(pdf_split)
+    doc2.close()
+    assert status_of(lint_pdf(pdf_split, PROFILE_JOURNAL_FINAL), "no_defensive_dual_raw_adjusted_forest") == "FAIL"
+
+
+def test_single_estimate_forest_and_benign_terms_pass_pdf(tmp_path):
+    pdf = tmp_path / "single_forest.pdf"
+    doc = pymupdf.open()
+    p = doc.new_page(width=420, height=260)
+    p.insert_text((30, 50), "Partial r (P < 0.05)", fontsize=9, fontname="helv")
+    p.insert_text((30, 80), "Fixed-effect summary", fontsize=9, fontname="helv")
+    p.insert_text((30, 110), "Raw counts", fontsize=9, fontname="helv")
+    p.insert_text((30, 140), "BH-adjusted P value", fontsize=9, fontname="helv")
+    p.insert_text((30, 170), "Partial response", fontsize=9, fontname="helv")
+    doc.save(pdf)
+    doc.close()
+    rep = lint_pdf(pdf, PROFILE_JOURNAL_FINAL)
+    assert status_of(rep, "no_defensive_dual_raw_adjusted_forest") == "PASS"
+
+    pdf_adj = tmp_path / "adj_only_forest.pdf"
+    doc2 = pymupdf.open()
+    p2 = doc2.new_page(width=420, height=260)
+    p2.insert_text((30, 50), "Adjusted OR", fontsize=9, fontname="helv")
+    p2.insert_text((30, 80), "Covariate (P < 0.05)", fontsize=9, fontname="helv")
+    doc2.save(pdf_adj)
+    doc2.close()
+    assert status_of(lint_pdf(pdf_adj, PROFILE_JOURNAL_FINAL), "no_defensive_dual_raw_adjusted_forest") == "PASS"
+
+
+def test_dual_raw_adjusted_forest_source_blocked_and_clean_allowed(tmp_path):
+    bad_r = write_src(
+        tmp_path,
+        "dual_forest.R",
+        'p <- ggplot(df, aes(est, y)) +\n'
+        '  scale_shape_manual(labels = c("Raw rho", "Partial rho"))\n',
+    )
+    rep_bad = lint_source(bad_r)
+    assert status_of(rep_bad, "code_no_defensive_dual_raw_adjusted_forest") == "FAIL"
+    assert rep_bad["summary"]["gate"] == "BLOCK"
+
+    bad_headers = write_src(
+        tmp_path,
+        "dual_headers.R",
+        'headers <- c("Crude HR", "Adjusted HR")\n',
+    )
+    rep_hdr = lint_source(bad_headers)
+    assert status_of(rep_hdr, "code_no_defensive_dual_raw_adjusted_forest") == "FAIL"
+
+    bad_unicode_esc = write_src(
+        tmp_path,
+        "dual_unicode_esc.R",
+        'est_lbl <- c("Raw \\u03c1", "Partial \\u03c1")\n',
+    )
+    rep_uni = lint_source(bad_unicode_esc)
+    assert status_of(rep_uni, "code_no_defensive_dual_raw_adjusted_forest") == "FAIL"
+
+    good_r = write_src(
+        tmp_path,
+        "single_forest.R",
+        '# Raw rho is kept in source table only\n'
+        'df$rho_unadjusted <- df$raw_r\n'
+        'caption_note <- "Unadjusted OR shown in Table S2; forest shows Adjusted OR"\n'
+        'p <- ggplot(df, aes(rho_partial, y)) +\n'
+        '  labs(x = "Adjusted OR", y = NULL) +\n'
+        '  scale_color_manual(labels = c("Partial rho (P < 0.05)", "Fixed-effect summary"))\n',
+    )
+    rep_good = lint_source(good_r)
+    assert status_of(rep_good, "code_no_defensive_dual_raw_adjusted_forest") == "PASS"
+    assert rep_good["summary"]["gate"] == "ALLOW"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the 25 historical-failure regression cases against cherry-pick (stdlib only)."""
+"""Run the 26 historical-failure regression cases against cherry-pick (stdlib only)."""
 
 from __future__ import annotations
 
@@ -526,6 +526,127 @@ def run_case(case: dict) -> tuple[bool, str]:
                 if js_needle not in h:
                     return False, f"missing JS stepbar-track snippet: {js_needle}"
             return True, "16-card dual-column grid clamp, stepbar-track scroll, narrow reset & active-chip sync verified"
+
+    if kind == "dual_estimate_and_suite_consistency":
+        exp_ver = case.get("expect_skill_version")
+        if exp_ver:
+            skill_txt = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+            if f'version: "{exp_ver}"' not in skill_txt:
+                return False, f'SKILL.md missing version: "{exp_ver}"'
+
+        base_forest = {
+            "plot_code": "F_PEER",
+            "upstream_logic_node": "node-4",
+            "is_manuscript_fig": True,
+            "is_quantitative": True,
+            "visual_tier": "tier1_reference_panel",
+            "reference_code": "R1-E",
+            "chart_family": "forest",
+            "palette_id": "forest_red_slate_v1",
+            "ci_format": "paren_comma",
+            "title_policy": "omit",
+            "x_label": "Partial ρ",
+            "legend_labels": ["Partial ρ (P < 0.05)", "Fixed-effect summary"],
+            "series": [
+                {
+                    "label": "Cohort A",
+                    "metric_name": "partial_rho",
+                    "estimate_type": "partial_rho",
+                    "biological_level": "sample_clinical",
+                    "metric_family": "correlation",
+                    "unit": "rho",
+                    "aggregation_unit": "patient",
+                    "channel": "x_axis",
+                    "provenance": "standard_stat",
+                }
+            ],
+        }
+        r_ok_forest = validate_plot_spec(base_forest)
+        if r_ok_forest["gate"] != "PASS":
+            return False, f"clean single-estimate forest blocked: {r_ok_forest['blocks']}"
+
+        dual_forest = json.loads(json.dumps(base_forest))
+        dual_forest["plot_code"] = "F_DUAL"
+        dual_forest["legend_labels"] = ["Raw ρ", "Partial ρ", "Fixed-effect summary"]
+        r_dual = validate_plot_spec(dual_forest)
+        if r_dual["gate"] != "BLOCK" or "no_defensive_raw_adjusted_dual_estimate" not in {b["rule"] for b in r_dual["blocks"]}:
+            return False, f"dual raw+adjusted forest was not blocked: {r_dual}"
+
+        dual_flag = json.loads(json.dumps(base_forest))
+        dual_flag["dual_raw_adjusted_overlay"] = True
+        r_flag = validate_plot_spec(dual_flag)
+        if r_flag["gate"] != "BLOCK" or "no_defensive_raw_adjusted_dual_estimate" not in {b["rule"] for b in r_flag["blocks"]}:
+            return False, f"dual_raw_adjusted_overlay=true was not blocked: {r_flag}"
+
+        drift_forest = json.loads(json.dumps(base_forest))
+        drift_forest["plot_code"] = "F_DRIFT"
+        drift_forest["ci_format"] = "bracket_dash"
+        drift_forest["palette_id"] = "other_palette"
+        drift_forest["title_policy"] = "short_bold"
+        drift_forest["suite_peers"] = [
+            {
+                "plot_code": "F_LOCKED",
+                "chart_family": "forest",
+                "palette_id": "forest_red_slate_v1",
+                "ci_format": "paren_comma",
+                "title_policy": "omit",
+            },
+            {
+                "plot_code": "D_OTHER_FAMILY",
+                "chart_family": "dotplot",
+                "palette_id": "dotplot_seq_v1",
+            },
+        ]
+        r_drift = validate_plot_spec(drift_forest)
+        drift_msgs = [b["detail"] for b in r_drift["blocks"] if b["rule"] == "suite_chart_family_consistency"]
+        if r_drift["gate"] != "BLOCK" or len(drift_msgs) != 3:
+            return False, f"expected 3 suite drift blocks (palette/ci/title, ignoring dotplot peer), got {r_drift}"
+
+        aligned_dist = {
+            "plot_code": "D_NEW",
+            "upstream_logic_node": "node-5",
+            "is_manuscript_fig": True,
+            "is_quantitative": True,
+            "visual_tier": "tier2_integrated_pkg_viz",
+            "package_name": "ggplot2",
+            "plot_function": "geom_boxplot",
+            "chart_family": "clinical_distribution",
+            "palette_id": "resp_nr_v1",
+            "distribution_geom": "boxplot_points",
+            "title_policy": "omit",
+            "suite_peers": [
+                {
+                    "plot_code": "D_LOCKED",
+                    "chart_family": "clinical_distribution",
+                    "palette_id": "resp_nr_v1",
+                    "distribution_geom": "boxplot_points",
+                    "title_policy": "omit",
+                }
+            ],
+            "series": [
+                {
+                    "label": "Expression",
+                    "metric_name": "expression",
+                    "biological_level": "sample_clinical",
+                    "metric_family": "expression",
+                    "unit": "log2_norm",
+                    "aggregation_unit": "patient",
+                    "channel": "y_axis",
+                    "provenance": "standard_stat",
+                }
+            ],
+        }
+        r_aligned = validate_plot_spec(aligned_dist)
+        if r_aligned["gate"] != "PASS":
+            return False, f"aligned suite peer unexpectedly blocked: {r_aligned['blocks']}"
+
+        drift_geom = json.loads(json.dumps(aligned_dist))
+        drift_geom["distribution_geom"] = "violin"
+        r_geom = validate_plot_spec(drift_geom)
+        if r_geom["gate"] != "BLOCK" or "suite_chart_family_consistency" not in {b["rule"] for b in r_geom["blocks"]}:
+            return False, f"distribution_geom drift was not blocked: {r_geom}"
+
+        return True, "single-primary forest allowed, dual raw+adjusted blocked, and suite_chart_family_consistency (4 fields) verified"
 
     return False, f"unknown case kind: {kind}"
 

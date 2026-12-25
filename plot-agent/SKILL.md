@@ -4,7 +4,7 @@ description: 制作、检查或修整科研数据图时使用：提供画图前 
 license: MIT
 compatibility: 核心检查与桥接能力支持 Windows、macOS、Linux（Python 3.10+）；PDF 矢量检查需单独安装 PyMuPDF，无损去白边可选 pdfCropMargins，图库检索可选配套开源 Scientific Figure Library（SFL）。
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
   category: scientific-research
 ---
 
@@ -31,8 +31,8 @@ metadata:
 - **已有脚本和出图时**：直接读取当前绘图脚本并打开已导出的图像文件，在保持统计口径、原始数值、分组和阈值完全不变的前提下修改视觉表达，不重走模板检索。
 - **新建数据图且已接入 SFL MCP 时**：先确认数据结构与对比关系，对照 [22 类几何图型与检索词表](references/figure-taxonomy-22.md) 组合关键词调用 `figure_library_search`（默认选 `single_panel` 独立单图；仅在用户明确要求组图时选 `multipanel`）。打开并核对候选预览图（`figure_library_get_candidate_images` 或 `figure_library_preview_exact_headless`）后再通过 `plan_materialize` / `apply_materialize` 取用，并在项目自己的脚本中适配真实数据；图库原件保持只读。
 - **新建数据图但未接入 SFL 时**：先写清一句话科学结论、单点含义与统计单位，按数据维度挑选对应原生画图函数，参照规范起草脚本。
-- **真实参考资料强落锚（聚焦可视化与 `plotdata`，禁空中楼阁）**：本技能只管图型、图面术语、实测配色与 `plotdata` 呈现（不承担上游细胞注释算法或分析/MVP 路线选型）。新建图表、选配色或宣称「顶刊惯例」前，按 [真实文献对标与防空中楼阁协议](references/real-paper-benchmarks.md) 先通过目录索引或关键词过滤只取 **Top 3–5 篇**同图型原图或实测色板（禁整库 PDF 全量读入上下文）；因出版商 PDF 正文图多为内嵌栅格，须将目标 1–3 页渲染为 `160–180 dpi` PNG 目视核对并注明 `[Journal Year, DOI, Fig. X]` 出处，未实查时须显式标注 `UNBENCHMARKED_PROVISIONAL`。
-- **画图前 `plotdata` 防呆与成套两轮审校**：新绘或修改前先确认无嵌套人群同轴混排、CI 与 `P` 口径一致、队列/模型名规范、前后端干净分离、跨库模块无撞名、跨阶段主线一致且源表可重建；进入成套图件顶刊对标审计或 Cell 7 维精修时，按 [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) 执行两轮审校与分层落地。
+- **真实参考资料强落锚与双轴一致性（聚焦可视化与 `plotdata`，禁空中楼阁）**：本技能只管图型、图面术语、实测配色与 `plotdata` 呈现（不承担上游细胞注释算法或分析/MVP 路线选型）。新建或修订图表前执行**双轴对齐**：① **横向对标文献原图**：按 [真实文献对标与防空中楼阁协议](references/real-paper-benchmarks.md) 先通过目录索引或关键词过滤只取 **Top 3–5 篇**同图型原图或实测色板（禁整库 PDF 全量读入上下文），将目标 1–3 页渲染为 `160–180 dpi` PNG 目视核对并注明 `[Journal Year, DOI, Fig. X]` 出处，未实查时须显式标注 `UNBENCHMARKED_PROVISIONAL`；② **纵向统一全课题同图型**：对照本课题前序已锁定同图型面板（共享色板、估计量语法、字号/图例顺序与分布 `geom`），确保跨节点成套一致。
+- **画图前 `plotdata` 防呆与成套两轮审校**：新绘或修改前先确认无嵌套人群同轴混排、CI 与 `P` 同源一致、森林图采用单主估计值（禁未校正/校正双口径同图叠加）、队列/模型名规范、前后端干净分离、跨库模块无撞名、跨阶段主线一致且源表可重建；进入成套图件顶刊对标审计或 Cell 7 维精修时，按 [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) 执行两轮审校与分层落地。
 
 ### 第二步：画布与图例硬规则
 
@@ -40,7 +40,8 @@ metadata:
 - **区分图内 `plot legend` 与图外 `figure legend / caption`**：图内的色条、点径和分类键只保留简短英文指标名（如 `Average expression`、`Percent expressed`、`Proportion (%)`）。禁止把 `HALLMARK_*`/`GOBP_*`/`KEGG_*` 原始库前缀、后端 `snake_case` 字段、代码筛选串、内部阶段缩写（如 `KO + Day3 expr + regulon`、`Stage2 tissue source`、`Mean logCP10K`、`Detected (%)`）、`Fraction (%)` 单位冲突、误差棒或排序说明塞进坐标轴或图内图例；统计定义、样本量、检验方法与作者年份一律留在图外 `figure legend / caption`。
 - **禁止自定义指标、小图案与画布底注**：禁止自造无文献背书的复合指标、装饰小图标/统计摘要盒、画布底注（`Target pool:`、阈值漏斗、分位数截断或后端状态文字）；不把质控计数拆成额外散点形状，也不用 `jet` / `rainbow` 表达连续数值。
 - **固定配色与独立导出**：同一课题共用的分类颜色通过具名映射持续复用，不随子集筛选重新抽色；默认逐 panel 独立导出可编辑矢量 PDF（R 用 `cairo_pdf` 或 `svglite` 且禁用 `showtext`，Matplotlib 设 `pdf.fonttype = 42`）和同 layout 的 300 dpi PNG。
-- **物理线宽、字体上下标与标题克制**：R `cairo_pdf` 统一用 `lw_pt <- function(pt) pt / ggplot2::.pt` 与 `stroke_pt <- function(pt) 1.506 * lw_pt(pt)`（禁局部除 `0.75` 或裸写 `stroke = 0.65`），实测可见描边 `0.50–1.50 pt`；人类基因斜体，蛋白/调控子用正体单串 `TF(+)`（`parse = FALSE`）；Linux `cairo_pdf` 纯 `Arial` 上下标改用 `paste()` 纯 Unicode `plotmath`（禁 `%*%`/`~` 嵌入 `SymbolMT`），父字号 `≥ 10.0 pt`；轴标/分面条自明时默认省略主标题（`OMIT`），确需标题 `≤ 33` 字符且不含 `(n = ...)` 或 `vs`。
+- **物理线宽、字体上下标与标题克制**：R `CairoPDF` 统一用 `lw_pt <- function(pt) pt / ggplot2::.pt` 与 `stroke_pt <- function(pt) 1.506 * lw_pt(pt)`；Linux 需真嵌入 `Arial-BoldItalicMT` 而切换 `grDevices::cairo_pdf` 时，局部按 `0.75×` 描边差异校准（`lw_gc(pt) = (pt / 0.75) / ggplot2::.pt`、`stroke_gc(pt) = 1.506 * lw_gc(pt)`），均以 PyMuPDF 实测 `[0.50, 1.50] pt` 为准。人类基因斜体，蛋白/调控子用正体单串 `TF(+)`（`parse = FALSE`）；Linux 纯 `Arial` 上下标改用 `paste()` 纯 Unicode `plotmath`（禁用 `%*%`/`~` 避免嵌入 `SymbolMT`），父字号 `≥ 10.0 pt`；轴标/分面条自明时默认省略主标题（`OMIT`），确需标题 `≤ 33` 字符且不含 `(n = ...)` 或 `vs`。
+- **双轴一致性硬规（5 类常驻图型家族）**：成套出图必须同时满足「横向对标文献原图 + 纵向统一全课题同图型」（细则见 [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) §2.1 与 [科研视觉规范与交付自查](references/cell-figure-guidelines.md) §2.2）：① **森林图**：单主估计值 + 95% CI + `P`（禁未校正与校正双口径同图叠加），统一 `est (low, high)`、`k`/`n` 分列、粗斜 `P`、底部单行图例；② **富集与方向排序**：自明时 `title = NULL`，色彩已编码显著性时不挂冗余 `FDR`/`P` 文字列，右侧图例统一字号与 `Size → Colorbar` 顺序，统一 `Percent expressed`；③ **表达点图**：全课题锁死单一 z-score 发散色阶 + 单一非负顺序色阶，基因全斜体；④ **热图**：同一相关性/效应指标跨图共用同一发散色阶，格内文字动态 WCAG 对比度 `>= 4.5:1`；⑤ **组间分布图**：按数据层级统一 `geom`（临床患者级全 Boxplot + 散点，单细胞级全 Violin + 内框，禁混画）。
 
 ### 第三步：运行确定性检查与去白边
 
@@ -50,12 +51,12 @@ metadata:
 python -m plotagent.figure_lint --profile journal_final CANDIDATE.pdf SCRIPT.R
 ```
 
-- **Tier-1 阻断项（必须修掉才能交付）**：包括矢量文字层缺失（`text_layer_present`、`code_no_showtext`、`code_pdf_fonttype42`）、画布中文、文字彼此重叠或压到矢量线条（`text_overlap`、`text_vector_line_collision`）、文字或墨迹碰边裁切、非规范 `plot legend` / 轴文案、画布底注、字号越界、非无衬线字体及外围白边超标（`no_excessive_whitespace`：单边白边 > 10% 或总外框空白 > 22%）。批检脚本须兼容 `BLOCK` 退出码 `1` 及 JSON 顶层为单元素 `list`。
+- **Tier-1 阻断项（必须修掉才能交付）**：包括矢量文字层缺失（`text_layer_present`、`code_no_showtext`、`code_pdf_fonttype42`）、画布中文、文字彼此重叠或压到矢量线条（`text_overlap`、`text_vector_line_collision`）、文字或墨迹碰边裁切、非规范 `plot legend` / 轴文案、汇报式主标题（`no_report_style_main_title` / `code_no_report_style_main_title`）、未校正与校正双口径森林图叠加（`no_defensive_dual_raw_adjusted_forest` / `code_no_defensive_dual_raw_adjusted_forest`）、画布底注、字号越界、非无衬线字体及外围白边超标（`no_excessive_whitespace`：单边白边 > 10% 或总外框空白 > 22%）。批检脚本须兼容 `BLOCK` 退出码 `1` 及 JSON 顶层为单元素 `list`。
 - **无损裁白边与重检**：若四周空白超标，先收紧绘图脚本外边距，再执行 `python -m plotagent.trim_whitespace CANDIDATE.pdf --sync-png`（保留矢量文字层和 4 pt 均匀留白；无主标题分面图配 `--pad-pt 6.0`）并重跑 `figure_lint`。
 - **Tier-2 几何提醒**：同行标签净距过小、纵向压叠或长文本提示等，结合实际画面调整换行与留白。
 
 ### 第四步：打开真图核对与交付收口
 
-- 打开导出的 PDF 与 PNG 确认最终呈现：自动化 `ALLOW` **不会拦截**分面 `NA` 塌陷、自由分面 `drop = FALSE` 复制标签、`ggrepel` 引线穿首字母、窄分面条裁字或框内文字贴边，必须真图肉眼复检（详见 [科研视觉规范与交付自查](references/cell-figure-guidelines.md) §3.1），并确认零残留 `Rplots.pdf`；宿主不具备看图能力时如实说明视觉核验未完成。
+- 打开导出的 PDF 与 PNG 做**双轴真图核对**（横向对照参考论文原图 + 纵向并排对照本课题已锁定同图型面板）：自动化 `ALLOW` **不会拦截**分面 `NA` 塌陷、自由分面 `drop = FALSE` 复制标签、`ggrepel` 引线穿首字母、窄分面条裁字、框内文字贴边或跨图同图型漂移，必须真图肉眼复检（详见 [科研视觉规范与交付自查](references/cell-figure-guidelines.md) §3.1），并确认零残留 `Rplots.pdf`；宿主不具备看图能力时如实说明视觉核验未完成。
 - 禁止为让检查通过而偷偷缩小字号、裁剪掉有效标签或修改分析数值。
 - 交付时简洁列出修改点、保持不变的科学事实、输出文件路径、实际检查结果和任何未验证项。

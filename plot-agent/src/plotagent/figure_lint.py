@@ -203,6 +203,65 @@ def _match_report_style_title(text: str) -> list[tuple[str, str]]:
     return hits
 
 
+# 单主估计值反过度防御森林图门禁：同时暴露未校正（Raw r/ρ、Unadjusted/Crude OR/HR）与校正
+# （Partial r/ρ、Adjusted OR/HR）表头或图例时阻断。严格要求效果量后缀，避免误伤 Raw reads、
+# Partial response、BH-adjusted P 等常规表达。
+DEFENSIVE_RAW_ESTIMATE_PATTERN = re.compile(
+    r"\b(?:raw(?:\s*(?:ρ|β)|\s+(?:rho|r|or|hr|beta|corr(?:elation)?|estimate))"
+    r"|unadj(?:usted|\.)?(?:\s*(?:ρ|β)|\s+(?:rho|r|or|hr|beta|corr(?:elation)?|estimate|model|coef(?:ficient)?))"
+    r"|crude(?:\s*(?:ρ|β)|\s+(?:rho|r|or|hr|beta|estimate|model)))\b",
+    re.I,
+)
+DEFENSIVE_ADJUSTED_ESTIMATE_PATTERN = re.compile(
+    r"\b(?:partial(?:\s*(?:ρ|β)|\s+(?:rho|r|beta|corr(?:elation)?|estimate))"
+    r"|adj(?:usted|\.)?(?:\s*(?:ρ|β)|\s+(?:rho|r|or|hr|beta|corr(?:elation)?|estimate|model|coef(?:ficient)?)))\b",
+    re.I,
+)
+
+
+def _find_dual_raw_adjusted_hits(texts: Sequence[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    raw_hits: list[dict[str, Any]] = []
+    adj_hits: list[dict[str, Any]] = []
+    seen_raw: set[str] = set()
+    seen_adj: set[str] = set()
+    for item in texts:
+        cleaned = " ".join(str(item.get("text", "")).split())
+        if not cleaned:
+            continue
+        m_raw = DEFENSIVE_RAW_ESTIMATE_PATTERN.search(cleaned)
+        if m_raw:
+            tok = m_raw.group(0).lower()
+            if tok not in seen_raw:
+                seen_raw.add(tok)
+                raw_hits.append({**item, "text": cleaned[:100], "matched": m_raw.group(0)})
+        m_adj = DEFENSIVE_ADJUSTED_ESTIMATE_PATTERN.search(cleaned)
+        if m_adj:
+            tok = m_adj.group(0).lower()
+            if tok not in seen_adj:
+                seen_adj.add(tok)
+                adj_hits.append({**item, "text": cleaned[:100], "matched": m_adj.group(0)})
+    return raw_hits, adj_hits
+
+
+def _paired_sameline_runs(runs: Sequence[TextRun]) -> list[tuple[str, TextRun]]:
+    """拼接同一基线紧邻、字号相近的两个 span（如 plotmath 分拆的 'Raw ' + italic('ρ')）。"""
+    pairs: list[tuple[str, TextRun]] = []
+    by_page: dict[int, list[TextRun]] = {}
+    for r in runs:
+        if r.text.strip() and _is_horizontal(r):
+            by_page.setdefault(r.page, []).append(r)
+    for page_runs in by_page.values():
+        ordered = sorted(page_runs, key=lambda r: (round(r.bbox[1], 1), round(r.bbox[0], 1)))
+        for idx, a in enumerate(ordered):
+            for b in ordered[idx + 1:]:
+                if abs(a.size - b.size) > 1.5 or not _same_row(a, b):
+                    continue
+                gap = b.bbox[0] - a.bbox[2]
+                if -2.0 <= gap <= max(a.size, b.size) * 0.8:
+                    pairs.append((f"{a.text.strip()} {b.text.strip()}", a))
+    return pairs
+
+
 def _paired_multiline_runs(runs: Sequence[TextRun]) -> list[tuple[str, TextRun]]:
     """拼接垂直紧邻、同列且字号相近的两行文本（如折行后的 plot legend 标题 Mean / logCP10K）。"""
     pairs: list[tuple[str, TextRun]] = []
@@ -1282,6 +1341,25 @@ def lint_pdf(
             legend_axis_hits[:10],
         ))
 
+        # tier1 / 反过度防御单主估计值森林图门禁：同一画布不得同时暴露 raw/unadjusted/crude 与 partial/adjusted 估计量
+        dual_candidates: list[dict[str, Any]] = [
+            {"text": r.text, "page": r.page, "size_pt": round(r.size, 2)}
+            for r in runs if r.text.strip()
+        ]
+        for joined_txt, anchor_run in _paired_multiline_runs(runs):
+            dual_candidates.append({"text": joined_txt, "page": anchor_run.page, "size_pt": round(anchor_run.size, 2)})
+        for joined_txt, anchor_run in _paired_sameline_runs(runs):
+            dual_candidates.append({"text": joined_txt, "page": anchor_run.page, "size_pt": round(anchor_run.size, 2)})
+        raw_est_hits, adj_est_hits = _find_dual_raw_adjusted_hits(dual_candidates)
+        dual_blocked = bool(raw_est_hits and adj_est_hits)
+        findings.append(Finding(
+            "no_defensive_dual_raw_adjusted_forest", 1, "FAIL" if dual_blocked else "PASS",
+            "同一画布同时暴露未校正（Raw/Unadjusted/Crude）与校正（Partial/Adjusted）双口径估计量；"
+            "森林图每行只展示单一锁定主效应量，未校正基线请移入上游总览图、*_source.tsv（in_plot = FALSE）或图外 Figure Legend"
+            if dual_blocked else "未在同一画布叠加未校正与校正双口径估计量",
+            (raw_est_hits[:5] + adj_est_hits[:5]) if dual_blocked else [],
+        ))
+
         # tier2 / 长文字提示
         # 副标题与 caption 的权威判定在源码侧（code_no_subtitle / code_no_caption）；
         # 图侧只能提示，因为长文字也可能是合法数据标签，例如 GO term 名称。
@@ -1696,7 +1774,7 @@ def lint_source(source_path: str | Path) -> dict[str, Any]:
         re.I,
     )
     visible_kw_prefix = re.compile(
-        r"(?:\b(?:title|label|labels|xlab|ylab|x|y|name|color|colour|fill|size|shape|linetype)\s*=\s*(?:c\s*\([^)]*)?)$",
+        r"(?:\b(?:title|label|labels|xlab|ylab|x|y|name|color|colour|fill|size|shape|linetype|legend_labels|headers?|col_labels|column_labels|est_lbl)\s*(?:=|<-)\s*(?:c\s*\([^)]*)?)$",
         re.I,
     )
     bad_label_hits = []
@@ -1732,6 +1810,24 @@ def lint_source(source_path: str | Path) -> dict[str, Any]:
         f"绘图源码的 plot legend / 坐标轴 / 标题出现 {len(bad_label_hits)} 处非 CNS 规范文案"
         if bad_label_hits else "绘图源码的 plot legend 与坐标轴标签符合 CNS 规范",
         bad_label_hits[:10],
+    ))
+
+    # 源码侧单主估计值反过度防御森林图门禁：仅检查可见标签/表头/图例字面量，不误伤列名（如 rho_unadjusted）或图注说明
+    src_dual_candidates = [
+        {
+            "text": re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), lit["value"]),
+            **_line_location(text, lit["start"]),
+        }
+        for lit in candidate_literals
+    ]
+    src_raw_hits, src_adj_hits = _find_dual_raw_adjusted_hits(src_dual_candidates)
+    src_dual_blocked = bool(src_raw_hits and src_adj_hits)
+    findings.append(Finding(
+        "code_no_defensive_dual_raw_adjusted_forest", 1, "FAIL" if src_dual_blocked else "PASS",
+        "绘图源码同时暴露未校正（Raw/Unadjusted/Crude）与校正（Partial/Adjusted）可见表头/图例；"
+        "请只保留单一锁定主估计值，未校正基线留存源表或图外 Figure Legend"
+        if src_dual_blocked else "绘图源码未同时暴露未校正与校正双口径表头/图例",
+        (src_raw_hits[:5] + src_adj_hits[:5]) if src_dual_blocked else [],
     ))
 
     # 源码侧主标题专项硬门禁：仅检查显式主标题参数/调用（ggtitle / set_title / suptitle / plt.title / labs(title=...) / ax.set(title=...)），

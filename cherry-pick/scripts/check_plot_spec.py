@@ -117,6 +117,26 @@ DEFENSIVE_LABEL_PATTERNS = [
     re.compile(r"\bNot\s+evaluated\b", re.IGNORECASE),
 ]
 
+DEFENSIVE_RAW_ESTIMATE_PATTERN = re.compile(
+    r"\b(?:raw(?:\s*(?:ρ|β)|\s+(?:rho|r|or|hr|beta|corr(?:elation)?|estimate))"
+    r"|unadj(?:usted|\.)?(?:\s*(?:ρ|β)|\s+(?:rho|r|or|hr|beta|corr(?:elation)?|estimate|model|coef(?:ficient)?))"
+    r"|crude(?:\s*(?:ρ|β)|\s+(?:rho|r|or|hr|beta|estimate|model)))\b",
+    re.IGNORECASE,
+)
+
+DEFENSIVE_ADJUSTED_ESTIMATE_PATTERN = re.compile(
+    r"\b(?:partial(?:\s*(?:ρ|β)|\s+(?:rho|r|beta|corr(?:elation)?|estimate))"
+    r"|adj(?:usted|\.)?(?:\s*(?:ρ|β)|\s+(?:rho|r|or|hr|beta|corr(?:elation)?|estimate|model|coef(?:ficient)?)))\b",
+    re.IGNORECASE,
+)
+
+SUITE_CONSISTENCY_KEYS = (
+    "palette_id",
+    "ci_format",
+    "distribution_geom",
+    "title_policy",
+)
+
 
 def _collect_text_labels(spec: dict[str, Any]) -> list[str]:
     labels: list[str] = []
@@ -335,6 +355,60 @@ def validate_plot_spec(spec: dict[str, Any]) -> dict[str, Any]:
                 "rule": "no_nonsig_exploratory_in_main",
                 "detail": "禁止把未达显著的探索性阴性结果直接摆上主图（必要时留源表或附图说明）",
             })
+
+    # 3b. Single-primary-estimate anti-overdefense forest plot guard
+    est_candidates = list(_collect_text_labels(spec))
+    for item in (spec.get("series") or []) + (spec.get("tracks") or []):
+        if isinstance(item, dict):
+            for k in ("estimate_type", "metric_name"):
+                v = item.get(k)
+                if isinstance(v, str) and v.strip():
+                    est_candidates.append(v.replace("_", " ").strip())
+            if isinstance(item.get("series"), list):
+                for sub in item["series"]:
+                    if isinstance(sub, dict):
+                        for k in ("estimate_type", "metric_name"):
+                            v = sub.get(k)
+                            if isinstance(v, str) and v.strip():
+                                est_candidates.append(v.replace("_", " ").strip())
+    raw_hits = [m.group(0) for txt in est_candidates for m in [DEFENSIVE_RAW_ESTIMATE_PATTERN.search(txt)] if m]
+    adj_hits = [m.group(0) for txt in est_candidates for m in [DEFENSIVE_ADJUSTED_ESTIMATE_PATTERN.search(txt)] if m]
+    if spec.get("dual_raw_adjusted_overlay") or (raw_hits and adj_hits):
+        blocks.append({
+            "rule": "no_defensive_raw_adjusted_dual_estimate",
+            "detail": (
+                "同一森林图严禁防御性并列未校正（Raw/Unadjusted/Crude）与校正（Partial/Adjusted）双口径估计量；"
+                f"每行只保留单一锁定主估计值，未校正基线留存上游总览图、源表或图外 Figure Legend"
+                f"（命中 raw={sorted(set(raw_hits))[:3]}, adjusted={sorted(set(adj_hits))[:3]}）"
+            ),
+        })
+
+    # 3c. Optional longitudinal suite consistency check (when chart_family + suite_peers are provided)
+    chart_family = str(spec.get("chart_family") or "").strip()
+    suite_peers = spec.get("suite_peers")
+    if chart_family and isinstance(suite_peers, list) and suite_peers:
+        for peer in suite_peers:
+            if not isinstance(peer, dict):
+                continue
+            peer_family = str(peer.get("chart_family") or "").strip()
+            if peer_family and peer_family != chart_family:
+                continue
+            peer_code = str(peer.get("plot_code") or "<peer>")
+            for key in SUITE_CONSISTENCY_KEYS:
+                cur_val = spec.get(key)
+                peer_val = peer.get(key)
+                if cur_val is None or str(cur_val).strip() == "":
+                    continue
+                if peer_val is None or str(peer_val).strip() == "":
+                    continue
+                if str(cur_val).strip() != str(peer_val).strip():
+                    blocks.append({
+                        "rule": "suite_chart_family_consistency",
+                        "detail": (
+                            f"同课题同图型 '{chart_family}' 纵向不一致：{key}='{cur_val}' "
+                            f"与已锁定面板 {peer_code} 的 {key}='{peer_val}' 漂移"
+                        ),
+                    })
 
     # 4. Label cleanliness (internal shorthand, non-CNS canvas text & defensive control clutter)
     for lbl in _collect_text_labels(spec):
