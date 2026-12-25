@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the 26 historical-failure regression cases against cherry-pick (stdlib only)."""
+"""Run the 27 historical-failure regression cases against cherry-pick (stdlib only)."""
 
 from __future__ import annotations
 
@@ -647,6 +647,95 @@ def run_case(case: dict) -> tuple[bool, str]:
             return False, f"distribution_geom drift was not blocked: {r_geom}"
 
         return True, "single-primary forest allowed, dual raw+adjusted blocked, and suite_chart_family_consistency (4 fields) verified"
+
+    if kind == "prototype_anchor_and_no_stitch_guard":
+        exp_ver = case.get("expect_skill_version")
+        if exp_ver:
+            skill_txt = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+            if f'version: "{exp_ver}"' not in skill_txt:
+                return False, f'SKILL.md missing version: "{exp_ver}"'
+
+        aligned_sfl = {
+            "plot_code": "F_NEW",
+            "upstream_logic_node": "node-4",
+            "is_manuscript_fig": True,
+            "is_quantitative": True,
+            "visual_tier": "tier2_sfl_catalog",
+            "template_id": "bizard-0570",
+            "chart_family": "forest",
+            "palette_id": "forest_red_slate_v1",
+            "ci_format": "paren_comma",
+            "title_policy": "omit",
+            "suite_peers": [
+                {
+                    "plot_code": "F_LOCKED",
+                    "chart_family": "forest",
+                    "visual_tier": "tier2_sfl_catalog",
+                    "template_id": "bizard-0570",
+                    "palette_id": "forest_red_slate_v1",
+                    "ci_format": "paren_comma",
+                    "title_policy": "omit",
+                },
+                {
+                    "plot_code": "D_OTHER_FAMILY",
+                    "chart_family": "dotplot",
+                    "visual_tier": "tier2_sfl_catalog",
+                    "template_id": "bizard-repo-0021",
+                },
+            ],
+            "series": [
+                {
+                    "label": "Cohort A",
+                    "metric_name": "partial_rho",
+                    "biological_level": "sample_clinical",
+                    "metric_family": "correlation",
+                    "unit": "rho",
+                    "aggregation_unit": "patient",
+                    "channel": "x_axis",
+                    "provenance": "standard_stat",
+                }
+            ],
+        }
+        r_ok = validate_plot_spec(aligned_sfl)
+        if r_ok["gate"] != "PASS":
+            return False, f"shared bizard-0570 peer unexpectedly blocked: {r_ok['blocks']}"
+
+        mixed_tpl = json.loads(json.dumps(aligned_sfl))
+        mixed_tpl["plot_code"] = "F_MIXED"
+        mixed_tpl["template_id"] = "plotagent-for-interval-0003"
+        r_mixed = validate_plot_spec(mixed_tpl)
+        if r_mixed["gate"] != "BLOCK" or "suite_prototype_anchor_consistency" not in {b["rule"] for b in r_mixed["blocks"]}:
+            return False, f"mixed SFL template_id was not blocked: {r_mixed}"
+
+        canonical_mismatch = json.loads(json.dumps(aligned_sfl))
+        canonical_mismatch["plot_code"] = "F_CANON_DRIFT"
+        canonical_mismatch["canonical_anchor_id"] = "core_ref:PaperB_Fig3C"
+        canonical_mismatch["suite_peers"] = [
+            {
+                "plot_code": "F_LOCKED",
+                "chart_family": "forest",
+                "canonical_anchor_id": "core_ref:PaperA_Fig2B",
+            }
+        ]
+        r_canon = validate_plot_spec(canonical_mismatch)
+        if r_canon["gate"] != "BLOCK" or "suite_prototype_anchor_consistency" not in {b["rule"] for b in r_canon["blocks"]}:
+            return False, f"canonical_anchor_id mismatch was not blocked: {r_canon}"
+
+        stitched_prov = json.loads(json.dumps(aligned_sfl))
+        stitched_prov["plot_code"] = "F_STITCHED"
+        stitched_prov["prototype_provenance"] = "stitched_drafts"
+        r_stitch = validate_plot_spec(stitched_prov)
+        if r_stitch["gate"] != "BLOCK" or "no_subjective_or_stitched_visual_style" not in {b["rule"] for b in r_stitch["blocks"]}:
+            return False, f"stitched_drafts provenance was not blocked: {r_stitch}"
+
+        stitched_flag = json.loads(json.dumps(aligned_sfl))
+        stitched_flag["plot_code"] = "F_UNANCHORED"
+        stitched_flag["unanchored_stitched_style"] = True
+        r_flag = validate_plot_spec(stitched_flag)
+        if r_flag["gate"] != "BLOCK" or "no_subjective_or_stitched_visual_style" not in {b["rule"] for b in r_flag["blocks"]}:
+            return False, f"unanchored_stitched_style=true was not blocked: {r_flag}"
+
+        return True, "shared bizard-0570 allowed, mixed template_id/canonical_anchor_id blocked, and stitched/subjective visual style blocked"
 
     return False, f"unknown case kind: {kind}"
 

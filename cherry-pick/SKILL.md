@@ -3,7 +3,7 @@ name: cherry-pick
 description: 当用户需要梳理生物医学或组学数据的阳性主线、锁定约 3 篇 CNS 核心骨架论文、按逻辑节点小步出图（每节点 1–3 张先看图拍板再 1:1 精修）并生成对照文献整图的离线 HTML 审阅工作台时使用。不用于全自动代写论文、Word 稿件导出、合作者加密打包、git cherry-pick 或单图纯微调字号。
 compatibility: 核心脚本（scripts/build_workbench.py、scripts/check_plot_spec.py、scripts/run_regression_checks.py、scripts/check_public_config.py、scripts/upgrade_workbench_html.py）只需要 Python 3.10+ 标准库即可运行；如果本机装有 answer-me-with-html（am.mjs）和 Node.js，会自动复用它的图纸/卡片/纸张主题、卡片评论、段落标注和一键回复功能（没有时自动退回内置纯 Python 离线页面）；Pillow（压缩版 HTML）、PyMuPDF（矢量 PDF 质检）和 Playwright（浏览器交互测试）均为可选。
 metadata:
-  version: "3.4.3"
+  version: "3.4.4"
   category: scientific-research
 ---
 
@@ -63,9 +63,9 @@ metadata:
 
 画图所用的指标必须来自顶刊常见做法或分析包原生输出，不能自己编造没有文献依据的综合打分。也不能把不同生物学层级（比如一级细胞大类和二级亚类）、不同统计单位（样本级和细胞级）或不同量纲（表达量和阳性率）混在同一根坐标轴或色阶里；森林图每行只展示锁定的单一主估计值 + 95% CI + `P`，不在同一画布防御性并列未校正（`Raw r/ρ`、`Unadjusted/Crude OR/HR`）与校正（`Partial r/ρ`、`Adjusted OR/HR`）双口径。画正式图前先跑 `scripts/check_plot_spec.py` 检查（传入 `chart_family` 与 `suite_peers` 时一并核验同课题纵向一致性），确需并排展示异量纲数据时拆成各自独立标尺和图例的多轨道布局。
 
-### 5. 画图双轴对齐：横向学核心文献，纵向统一全课题同图型
+### 5. 画图双轴对齐：横向学核心文献，纵向锚定唯一原型统一全课题同图型
 
-做正式图按顺序选方案：① 首选 1:1 复刻核心参考论文对应 Panel 的图型、布局和分析包原生画图函数，同时纵向对照本课题前序已锁定的同图型面板（统一色板、`est (low, high)` 区间格式、`k`/`n` 分列、分布 `geom`、`Percent expressed` 与 `Size → Colorbar` 图例顺序）；② 如果受数据结构或包版本限制复刻不了，再同等优先从 SFL 统一发表级图库里找成熟模板，或者直接用 `SCOP`、`OmicVerse` 这类主分析包自带的可视化函数；③ 严禁复刻不了就直接退化成粗糙手搓图。
+做正式图按顺序选方案：① 首选 1:1 复刻已目视核查的核心参考论文对应 Panel 的图型、布局和分析包原生画图函数，同时纵向对照本课题 `SUITE_VISUAL_ANCHOR_REGISTRY.tsv` 中已锁定的同图型唯一原型并共用单一辅助绘图函数（统一色板、`est (low, high)` 区间格式、`k`/`n` 分列、分布 `geom`、`Percent expressed`、`Size → Colorbar` 图例顺序，并将未标准化 `Average expression` 顺序色阶与 `−log₁₀(FDR)` 显著性暖色阶分离）；② 受数据结构或包版本限制复刻不了时，同等优先从 SFL 图库实看预览图与描述/代码后锁定**单一** `template_id`，或直接用 `SCOP`、`OmicVerse` 等主分析包自带的可视化函数；③ 严禁盲目拼合多张旧草稿、凭主观臆断凑视觉风格，或退化成粗糙手搓图。
 
 ### 6. 左栏连贯讲清来龙去脉，探索与审图分开
 
@@ -102,7 +102,7 @@ python <技能目录>/scripts/build_workbench.py --config <课题工作台目录
 开始前读 [顶刊画图标准与 7 项审图清单](references/03-plotagent-cell-rules.md)。
 
 1. **画布干干净净，每张图独立导出**：画面里只放给审稿人和读者看的信息，不把后端筛选过程、自定义分级、奇怪符号或图底方法注脚留在图上；每个 Panel 单独导出 300 dpi PNG 和可编辑矢量 PDF，不在图里硬拼多图。
-2. **画图前先查层级与纵向一致，再按优先级出图**：正式动笔前填一份最小 `plot_spec.json`（推荐附上 `chart_family` 与 `suite_peers`），跑 `python <技能目录>/scripts/check_plot_spec.py <spec.json>` 检查层级、单位、单主估计值森林图（`no_defensive_raw_adjusted_dual_estimate`）、同课题同图型纵向一致性（`suite_chart_family_consistency`）和图型来源。按「核心文献 1:1 复刻（兼顾本课题同图型已锁定面板）→ SFL 图库或主分析包自带函数」顺序出图，不降级成粗糙自画图。
+2. **画图前先查层级与原型锚点一致性，再按优先级出图**：正式动笔前填一份最小 `plot_spec.json`（推荐附上 `chart_family`、`canonical_anchor_id` 与 `suite_peers`），跑 `python <技能目录>/scripts/check_plot_spec.py <spec.json>` 检查层级、单位、单主估计值森林图（`no_defensive_raw_adjusted_dual_estimate`）、同课题同图型纵向一致性（`suite_chart_family_consistency`）、原型锚点一致性（`suite_prototype_anchor_consistency`）及禁止主观/拼合旧草稿风格（`no_subjective_or_stitched_visual_style`）。按「核心文献 1:1 复刻 → 单一已核验 SFL `template_id` 或主分析包自带函数」锁定并登记至 `SUITE_VISUAL_ANCHOR_REGISTRY.tsv`，同一图型家族共用单一辅助绘图函数。
 3. **逐 Panel 过硬性程序检查和 7 项审图**：每张图导出后必须跑 PDF 与脚本检查（环境装有完整质检工具时优先调用），**硬拦截** `no_nonstandard_plot_legend_or_axis_text` / `code_no_nonstandard_plot_legend_or_axis_text`（严格区分图内图例 `plot legend` 和图外图注 `figure legend / caption`，禁止把脚本拼接串、内部缩写、误差棒/排序/作者年份/样本比例括号以及 `Fraction (%)` 单位冲突写进图面，自明时省去多余顶部大标题和图例标题）、`no_defensive_dual_raw_adjusted_forest` / `code_no_defensive_dual_raw_adjusted_forest`（禁在同一森林图叠加未校正与校正双口径估计）、图底方法注脚（`no_canvas_method_footnote`）和多余白边（`no_excessive_whitespace`）；修改本技能规则后跑 `scripts/run_regression_checks.py` 复测全部回归用例：
 
 ```text

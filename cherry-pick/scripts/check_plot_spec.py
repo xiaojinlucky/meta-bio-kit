@@ -137,6 +137,30 @@ SUITE_CONSISTENCY_KEYS = (
     "title_policy",
 )
 
+DISALLOWED_PROTOTYPE_PROVENANCE = {
+    "model_subjective",
+    "stitched_drafts",
+    "ad_hoc_blend",
+    "unanchored_custom",
+}
+
+
+def _resolve_prototype_anchor(item: dict[str, Any]) -> str:
+    explicit = str(item.get("canonical_anchor_id") or "").strip()
+    if explicit:
+        return explicit
+    tier = str(item.get("visual_tier") or "").strip()
+    if tier == "tier2_sfl_catalog":
+        tpl = str(item.get("template_id") or "").strip()
+        if tpl:
+            return f"sfl:{tpl}"
+    elif tier == "tier2_integrated_pkg_viz":
+        pkg = str(item.get("package_name") or "").strip()
+        fn = str(item.get("plot_function") or "").strip()
+        if pkg and fn:
+            return f"pkg:{pkg}::{fn}"
+    return ""
+
 
 def _collect_text_labels(spec: dict[str, Any]) -> list[str]:
     labels: list[str] = []
@@ -277,6 +301,19 @@ def validate_plot_spec(spec: dict[str, Any]) -> dict[str, Any]:
             "detail": "定量数据图禁止使用 tier3_non_quantitative_schematic",
         })
 
+    # 1b. Block subjective or stitched unanchored visual styles
+    proto_prov = str(spec.get("prototype_provenance") or "").strip().lower()
+    if spec.get("unanchored_stitched_style") or proto_prov in DISALLOWED_PROTOTYPE_PROVENANCE:
+        blocks.append({
+            "rule": "no_subjective_or_stitched_visual_style",
+            "detail": (
+                "禁止凭模型主观臆断或盲目拼合多张旧草稿拼凑视觉风格"
+                f"（unanchored_stitched_style={bool(spec.get('unanchored_stitched_style'))}, "
+                f"prototype_provenance='{proto_prov}'）；"
+                "必须锚定单一真实参考文献 Panel 或单一已核验的 SFL 模板并登记原型锚点"
+            ),
+        })
+
     # 2. Check biological level, units, scales, provenance
     if is_quantitative:
         if multi_track:
@@ -386,6 +423,7 @@ def validate_plot_spec(spec: dict[str, Any]) -> dict[str, Any]:
     # 3c. Optional longitudinal suite consistency check (when chart_family + suite_peers are provided)
     chart_family = str(spec.get("chart_family") or "").strip()
     suite_peers = spec.get("suite_peers")
+    cur_anchor = _resolve_prototype_anchor(spec)
     if chart_family and isinstance(suite_peers, list) and suite_peers:
         for peer in suite_peers:
             if not isinstance(peer, dict):
@@ -394,6 +432,16 @@ def validate_plot_spec(spec: dict[str, Any]) -> dict[str, Any]:
             if peer_family and peer_family != chart_family:
                 continue
             peer_code = str(peer.get("plot_code") or "<peer>")
+            peer_anchor = _resolve_prototype_anchor(peer)
+            if cur_anchor and peer_anchor and cur_anchor != peer_anchor:
+                blocks.append({
+                    "rule": "suite_prototype_anchor_consistency",
+                    "detail": (
+                        f"同课题同图型 '{chart_family}' 混用了不同原型锚点："
+                        f"'{cur_anchor}' 与已锁定面板 {peer_code} 的 '{peer_anchor}' 不一致；"
+                        "同一图型家族必须锁定唯一真实原型并共用单一辅助绘图函数"
+                    ),
+                })
             for key in SUITE_CONSISTENCY_KEYS:
                 cur_val = spec.get(key)
                 peer_val = peer.get(key)

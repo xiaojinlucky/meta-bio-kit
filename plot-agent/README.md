@@ -14,7 +14,7 @@
 
 ## 包含哪些核心能力
 
-- **画图前 `plotdata` 顶刊口径审计、双轴一致性硬规、Cell 7 维双轮视觉精修与真实发表文献防空中楼阁协议**：明确区分上游统计与下游呈现边界，写入「横向对标文献原图 + 纵向统一全课题 5 类常驻图型家族（森林图、富集与方向排序、表达点图、热图、组间分布图）」双轴一致性硬规与单主估计值反过度防御森林图规范，附真实出版 PDF 栅格陷阱提示、三类可视化参考桶、先查索引过滤 Top 3–5 篇再按需渲染 `160 dpi` 原页快照模板与可复用的双轮盲审台账规范。
+- **画图前 `plotdata` 顶刊口径审计、原型锚定双轴一致性硬规、Cell 7 维双轮视觉精修与真实发表文献防空中楼阁协议**：明确区分上游统计与下游呈现边界，写入「横向对标文献原图 + 纵向锁定唯一真实原型（`SUITE_VISUAL_ANCHOR_REGISTRY.tsv` + 单一辅助绘图函数，禁止盲目拼合旧草稿或主观改款）」的 5 类常驻图型家族规范（含连续顺序色阶语义分离与 SFL MCP 实测检索避坑）及单主估计值反过度防御森林图规范，附真实出版 PDF 栅格陷阱提示、三类可视化参考桶、先查索引过滤 Top 3–5 篇再按需渲染 `160 dpi` 原页快照模板与可复用的双轮盲审台账规范。
 - **确定性 PDF 与源码静态检查（`plotagent.figure_lint`）**：不依赖大模型看图碰运气，直接读取 PDF 矢量对象、坐标变换和栅格像素，核实文字彼此是否重叠、标签是否压到坐标轴或数据线、字号是否越界、是否用了无衬线字体、文字层有没有被 `showtext` 破坏、是否出现汇报句式主标题（`no_report_style_main_title` / `code_no_report_style_main_title`）、是否在同一森林图画布叠加未校正与校正双口径估计（`no_defensive_dual_raw_adjusted_forest` / `code_no_defensive_dual_raw_adjusted_forest`）、图内 `plot legend` 有没有混入原始库前缀（`HALLMARK_*`/`GOBP_*`/`KEGG_*`）、后端 `snake_case` 字段、软件名占轴、脚本拼接串或内部缩写、画布底边有没有残留方法注脚，以及四周白边是否超宽（单侧超过 10% 或总外围空白超过 22% 即报错阻断）。
 - **无损裁切多余白边（`plotagent.trim_whitespace`）**：先收紧脚本边距，再调用 `pdfCropMargins`（或 `PyMuPDF` 回退路线）紧裁 PDF 页面裁切框（`MediaBox`/`CropBox`），保留可编辑文字层和 4 pt 均匀留白，可选同步输出 300 dpi 预览 PNG。
 - **8 套开源候选色板与结构化规格表**：`palette_registry.py` 收录 `crameri`、`scico`、`cmocean`、`scicomap`、`viridis`、`colorspace_hcl`、`okabe_ito` 与 `paul_tol`，覆盖定性、顺序、发散等常用科研色带。

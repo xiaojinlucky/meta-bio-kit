@@ -4,7 +4,7 @@ description: 制作、检查或修整科研数据图时使用：提供画图前 
 license: MIT
 compatibility: 核心检查与桥接能力支持 Windows、macOS、Linux（Python 3.10+）；PDF 矢量检查需单独安装 PyMuPDF，无损去白边可选 pdfCropMargins，图库检索可选配套开源 Scientific Figure Library（SFL）。
 metadata:
-  version: "1.4.1"
+  version: "1.4.2"
   category: scientific-research
 ---
 
@@ -31,7 +31,7 @@ metadata:
 - **已有脚本和出图时**：直接读取当前绘图脚本并打开已导出的图像文件，在保持统计口径、原始数值、分组和阈值完全不变的前提下修改视觉表达，不重走模板检索。
 - **新建数据图且已接入 SFL MCP 时**：先确认数据结构与对比关系，对照 [22 类几何图型与检索词表](references/figure-taxonomy-22.md) 组合关键词调用 `figure_library_search`（默认选 `single_panel` 独立单图；仅在用户明确要求组图时选 `multipanel`）。打开并核对候选预览图（`figure_library_get_candidate_images` 或 `figure_library_preview_exact_headless`）后再通过 `plan_materialize` / `apply_materialize` 取用，并在项目自己的脚本中适配真实数据；图库原件保持只读。
 - **新建数据图但未接入 SFL 时**：先写清一句话科学结论、单点含义与统计单位，按数据维度挑选对应原生画图函数，参照规范起草脚本。
-- **真实参考资料强落锚与双轴一致性（聚焦可视化与 `plotdata`，禁空中楼阁）**：本技能只管图型、图面术语、实测配色与 `plotdata` 呈现（不承担上游细胞注释算法或分析/MVP 路线选型）。新建或修订图表前执行**双轴对齐**：① **横向对标文献原图**：按 [真实文献对标与防空中楼阁协议](references/real-paper-benchmarks.md) 先通过目录索引或关键词过滤只取 **Top 3–5 篇**同图型原图或实测色板（禁整库 PDF 全量读入上下文），将目标 1–3 页渲染为 `160–180 dpi` PNG 目视核对并注明 `[Journal Year, DOI, Fig. X]` 出处，未实查时须显式标注 `UNBENCHMARKED_PROVISIONAL`；② **纵向统一全课题同图型**：对照本课题前序已锁定同图型面板（共享色板、估计量语法、字号/图例顺序与分布 `geom`），确保跨节点成套一致。
+- **真实参考资料强落锚与双轴一致性（聚焦可视化与 `plotdata`，禁空中楼阁）**：本技能只管图型、图面术语、实测配色与 `plotdata` 呈现（不承担上游细胞注释算法或分析/MVP 路线选型）。新建或修订图表前执行**双轴对齐**：① **横向对标文献原图**：按 [真实文献对标与防空中楼阁协议](references/real-paper-benchmarks.md) 先通过目录索引或关键词过滤只取 **Top 3–5 篇**同图型原图或实测色板（禁整库 PDF 全量读入上下文），将目标 1–3 页渲染为 `160–180 dpi` PNG 目视核对并注明 `[Journal Year, DOI, Fig. X]` 出处，未实查时须显式标注 `UNBENCHMARKED_PROVISIONAL`；② **纵向原型锚定统一全课题同图型**：每个常驻图型家族先锁**唯一真实原型**（Tier 1 锁定已目视核查的核心参考文献具体 Panel → Tier 2 锁定**单一** SFL 目录 `template_id` 并实看预览图与描述/代码），登记至课题 `SUITE_VISUAL_ANCHOR_REGISTRY.tsv` 并共用单一辅助绘图函数；禁止盲目拼合多张旧草稿或凭模型主观臆断凑视觉风格。
 - **画图前 `plotdata` 防呆与成套两轮审校**：新绘或修改前先确认无嵌套人群同轴混排、CI 与 `P` 同源一致、森林图采用单主估计值（禁未校正/校正双口径同图叠加）、队列/模型名规范、前后端干净分离、跨库模块无撞名、跨阶段主线一致且源表可重建；进入成套图件顶刊对标审计或 Cell 7 维精修时，按 [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) 执行两轮审校与分层落地。
 
 ### 第二步：画布与图例硬规则
@@ -41,7 +41,7 @@ metadata:
 - **禁止自定义指标、小图案与画布底注**：禁止自造无文献背书的复合指标、装饰小图标/统计摘要盒、画布底注（`Target pool:`、阈值漏斗、分位数截断或后端状态文字）；不把质控计数拆成额外散点形状，也不用 `jet` / `rainbow` 表达连续数值。
 - **固定配色与独立导出**：同一课题共用的分类颜色通过具名映射持续复用，不随子集筛选重新抽色；默认逐 panel 独立导出可编辑矢量 PDF（R 用 `cairo_pdf` 或 `svglite` 且禁用 `showtext`，Matplotlib 设 `pdf.fonttype = 42`）和同 layout 的 300 dpi PNG。
 - **物理线宽、字体上下标与标题克制**：R `CairoPDF` 统一用 `lw_pt <- function(pt) pt / ggplot2::.pt` 与 `stroke_pt <- function(pt) 1.506 * lw_pt(pt)`；Linux 需真嵌入 `Arial-BoldItalicMT` 而切换 `grDevices::cairo_pdf` 时，局部按 `0.75×` 描边差异校准（`lw_gc(pt) = (pt / 0.75) / ggplot2::.pt`、`stroke_gc(pt) = 1.506 * lw_gc(pt)`），均以 PyMuPDF 实测 `[0.50, 1.50] pt` 为准。人类基因斜体，蛋白/调控子用正体单串 `TF(+)`（`parse = FALSE`）；Linux 纯 `Arial` 上下标改用 `paste()` 纯 Unicode `plotmath`（禁用 `%*%`/`~` 避免嵌入 `SymbolMT`），父字号 `≥ 10.0 pt`；轴标/分面条自明时默认省略主标题（`OMIT`），确需标题 `≤ 33` 字符且不含 `(n = ...)` 或 `vs`。
-- **双轴一致性硬规（5 类常驻图型家族）**：成套出图必须同时满足「横向对标文献原图 + 纵向统一全课题同图型」（细则见 [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) §2.1 与 [科研视觉规范与交付自查](references/cell-figure-guidelines.md) §2.2）：① **森林图**：单主估计值 + 95% CI + `P`（禁未校正与校正双口径同图叠加），统一 `est (low, high)`、`k`/`n` 分列、粗斜 `P`、底部单行图例；② **富集与方向排序**：自明时 `title = NULL`，色彩已编码显著性时不挂冗余 `FDR`/`P` 文字列，右侧图例统一字号与 `Size → Colorbar` 顺序，统一 `Percent expressed`；③ **表达点图**：全课题锁死单一 z-score 发散色阶 + 单一非负顺序色阶，基因全斜体；④ **热图**：同一相关性/效应指标跨图共用同一发散色阶，格内文字动态 WCAG 对比度 `>= 4.5:1`；⑤ **组间分布图**：按数据层级统一 `geom`（临床患者级全 Boxplot + 散点，单细胞级全 Violin + 内框，禁混画）。
+- **双轴一致性硬规（5 类常驻图型家族）**：每个常驻图型家族按「横向对标文献原图 + 纵向锁定唯一真实原型（`SUITE_VISUAL_ANCHOR_REGISTRY.tsv` + 单一辅助绘图函数）」统一成套图件，禁止拼合旧草稿或主观改款（细则见 [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) §2.1 与 [科研视觉规范与交付自查](references/cell-figure-guidelines.md) §2.2）：① **森林图**：单主估计值 + 95% CI + `P`（禁未校正与校正双口径同图叠加），统一 `est (low, high)`、`k`/`n` 分列、粗斜 `P`、底部单行图例；② **富集与方向排序**：自明时 `title = NULL`，色彩已编码显著性时不挂冗余 `FDR`/`P` 文字列，右侧图例统一字号与 `Size → Colorbar` 顺序，统一 `Percent expressed`；③ **表达点图**：全课题锁死单一 z-score 发散色阶 + 单一非负顺序色阶，连续顺序色阶按语义分离（未标准化 `Average expression` 与 `−log₁₀(FDR)` 显著性暖色阶区分），基因全斜体；④ **热图**：同一相关性/效应指标跨图共用同一发散色阶，格内文字动态 WCAG 对比度 `>= 4.5:1`；⑤ **组间分布图**：按数据层级统一 `geom`（临床患者级全 Boxplot + 散点，单细胞级全 Violin + 内框，禁混画）。
 
 ### 第三步：运行确定性检查与去白边
 

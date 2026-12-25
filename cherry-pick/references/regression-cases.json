@@ -463,10 +463,17 @@
     },
     {
       "id": "RC26",
-      "title": "单主估计值森林图阻断 Raw/Unadjusted+Partial/Adjusted 双口径叠画，并校验同课题同图型纵向一致性（v3.4.3）",
+      "title": "单主估计值森林图阻断 Raw/Unadjusted+Partial/Adjusted 双口径叠画，并校验同课题同图型纵向一致性（v3.4.4）",
       "category": "dual_axis_consistency",
       "kind": "dual_estimate_and_suite_consistency",
-      "expect_skill_version": "3.4.3"
+      "expect_skill_version": "3.4.4"
+    },
+    {
+      "id": "RC27",
+      "title": "同图型家族原型锚点一致性（共享 bizard-0570 放行，混用不同 SFL template_id 阻断）及主观拼合视觉风格阻断（v3.4.4）",
+      "category": "prototype_anchor_consistency",
+      "kind": "prototype_anchor_and_no_stitch_guard",
+      "expect_skill_version": "3.4.4"
     }
   ]
 }

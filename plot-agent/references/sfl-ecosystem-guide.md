@@ -102,6 +102,7 @@ node scripts/sfl_bridge/publish_to_sfl.mjs \
 ## 第四步：日常作图时的 SFL × PlotAgent 配合顺序
 
 1. **按 22 类关键词检索 SFL**：结合 [22 类几何图型与检索词表](figure-taxonomy-22.md) 调用 `figure_library_search`（比如搜索 `HMP bubble` 或 `Bizard violin`）。
-2. **先开预览图确认再取用**：通过 `figure_library_get_candidate_images` 或 `figure_library_preview_exact_headless` 核实图形结构和标签密度合适，再执行物化确认。
-3. **在项目自己的脚本里改写适配**：只读参考取出来的案例源码，在你的项目目录里另写线性的 R/Python 脚本绑定真实数据，保持图库原件不动。
+   - **实测 SFL MCP 检索避坑**：查询 `org.scientificfigurelibrary.local`（包含导入的 Bizard `.qmd` 教程，其在索引中标记为 `code=none`）时**禁止传 `codeStatus: "provided"`**（否则会漏掉大量有效条目）。
+2. **先开预览图与描述/代码确认，再锁定单一原型**：调用 `figure_library_get_candidate_images` 时**必传 `{resultSetId, candidateIds}`**；调用 `figure_library_describe` 时**必传 `{providerId, exactSelector}`**（或用 `figure_library_preview_exact_headless` 核实图形结构和标签密度）。确认后将**唯一** `template_id` 登记至课题 `SUITE_VISUAL_ANCHOR_REGISTRY.tsv`，同一图型家族共用单一辅助绘图函数；严禁盲目拼合多张旧草稿或同家族混用多套模板。
+3. **在项目自己的脚本里改写适配**：只读参考取出来的案例源码，在你的项目目录里另写线性的 R/Python 脚本绑定真实数据，保持图库原件不动；连续顺序色阶按语义分离（如未标准化 `Average expression` 与 `−log₁₀(FDR)` 显著性暖色阶区分）。
 4. **导出后必跑硬检查与去白边**：执行 `python -m plotagent.figure_lint --profile journal_final out.pdf plot.R`；如果白边偏宽就执行 `python -m plotagent.trim_whitespace out.pdf --sync-png` 并重跑一次质检，最后打开 PNG/PDF 核对。
