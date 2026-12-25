@@ -67,7 +67,6 @@ VALID_PROVENANCE = {
 }
 
 INTERNAL_LABEL_PATTERNS = [
-    re.compile(r"\b(?:NI|CZM)\s*\+\s*(?:CZM|NI)\b", re.IGNORECASE),
     re.compile(r"\b[A-Z]{2,5}\+[A-Z]{2,5}\s+gain\b", re.IGNORECASE),
     re.compile(r"\b(?:raw_v\d+|post[\s_-]?basic|in-sample|preselector|QC_[A-Za-z0-9]+|Step0?\d+[a-z]?|tmp_[A-Za-z0-9]+|is_kept|flag_pass)\b", re.IGNORECASE),
     re.compile(
@@ -457,6 +456,79 @@ def validate_plot_spec(spec: dict[str, Any]) -> dict[str, Any]:
                             f"与已锁定面板 {peer_code} 的 {key}='{peer_val}' 漂移"
                         ),
                     })
+
+    # 3d. Intra-panel geom consistency (same content across side-by-side facets/series must share one geom)
+    facet_geoms = spec.get("facet_geoms")
+    if isinstance(facet_geoms, dict):
+        fg_vals = [str(v).strip().lower() for v in facet_geoms.values() if v is not None and str(v).strip()]
+        if len(set(fg_vals)) > 1:
+            blocks.append({
+                "rule": "intra_panel_geom_consistency",
+                "detail": (
+                    f"同一图内分面子图混用了不同分布/几何图型 {facet_geoms}；"
+                    "展示相同语义内容时必须统一 geom（例如全部 Boxplot）"
+                ),
+            })
+    elif isinstance(facet_geoms, list):
+        fg_vals = [str(v).strip().lower() for v in facet_geoms if v is not None and str(v).strip()]
+        if len(set(fg_vals)) > 1:
+            blocks.append({
+                "rule": "intra_panel_geom_consistency",
+                "detail": (
+                    f"同一图内分面子图混用了不同分布/几何图型 {fg_vals}；"
+                    "展示相同语义内容时必须统一 geom（例如全部 Boxplot）"
+                ),
+            })
+    if is_quantitative and not multi_track:
+        geom_groups: dict[tuple[str, str, str], set[str]] = {}
+        for s in spec.get("series") or []:
+            if not isinstance(s, dict):
+                continue
+            g = str(s.get("geom") or s.get("distribution_geom") or "").strip().lower()
+            if not g:
+                continue
+            gkey = (
+                str(s.get("channel") or "y_axis").strip(),
+                str(s.get("metric_family") or "").strip(),
+                str(s.get("aggregation_unit") or "").strip(),
+            )
+            geom_groups.setdefault(gkey, set()).add(g)
+        for gkey, gset in geom_groups.items():
+            if len(gset) > 1:
+                blocks.append({
+                    "rule": "intra_panel_geom_consistency",
+                    "detail": (
+                        f"同一非多轨道图同通道/同指标/同统计单位 {gkey} 混用了不同 geom {sorted(gset)}；"
+                        "并排展示相同内容时必须统一为一致图型"
+                    ),
+                })
+
+    # 3e. Single quantitative metric ranking benchmark: highlight only #1
+    sel_mode = str(spec.get("selection_rule") or spec.get("selection_mode") or "").strip().lower()
+    if sel_mode in {"single_quantitative_metric", "single_metric_top1"} or spec.get("single_metric_ranking"):
+        hl_count = spec.get("highlight_count")
+        hl_ranks = spec.get("highlighted_ranks")
+        bad_count = False
+        if hl_count is not None:
+            try:
+                bad_count = int(hl_count) > 1
+            except (TypeError, ValueError):
+                bad_count = True
+        bad_ranks = False
+        if isinstance(hl_ranks, list):
+            try:
+                parsed_ranks = [int(r) for r in hl_ranks]
+                bad_ranks = len(parsed_ranks) > 1 or any(r != 1 for r in parsed_ranks)
+            except (TypeError, ValueError):
+                bad_ranks = True
+        if bad_count or bad_ranks:
+            blocks.append({
+                "rule": "single_metric_top1_highlight",
+                "detail": (
+                    "单量化指标排序基准图仅允许高亮绝对指标第 1 名（#1），"
+                    f"禁止额外高亮次优候选（highlight_count={hl_count}, highlighted_ranks={hl_ranks}）"
+                ),
+            })
 
     # 4. Label cleanliness (internal shorthand, non-CNS canvas text & defensive control clutter)
     for lbl in _collect_text_labels(spec):

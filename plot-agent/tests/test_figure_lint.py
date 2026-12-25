@@ -1075,3 +1075,59 @@ def test_dual_raw_adjusted_forest_source_blocked_and_clean_allowed(tmp_path):
     rep_good = lint_source(good_r)
     assert status_of(rep_good, "code_no_defensive_dual_raw_adjusted_forest") == "PASS"
     assert rep_good["summary"]["gate"] == "ALLOW"
+
+
+def test_top_n_filter_count_on_canvas_blocked_in_pdf_and_source(tmp_path):
+    pdf = tmp_path / "top_n_axis.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=420, height=260)
+    page.insert_text((30, 120), "Top 15 non-responder CAF ligands", fontsize=9, fontname="helv")
+    doc.save(pdf)
+    doc.close()
+    rep_pdf = lint_pdf(pdf, PROFILE_JOURNAL_FINAL)
+    f = next(item for item in rep_pdf["findings"] if item["rule"] == "no_nonstandard_plot_legend_or_axis_text")
+    assert f["status"] == "FAIL"
+    assert any(loc["category"] == "top_n_filter_count_on_canvas" for loc in f["locations"])
+    assert rep_pdf["summary"]["gate"] == "BLOCK"
+
+    bad_src = write_src(
+        tmp_path,
+        "top_n_axis.R",
+        'p <- ggplot(df, aes(score, ligand)) + labs(y = "Top 15 prioritized ligands")\n',
+    )
+    rep_src = lint_source(bad_src)
+    assert status_of(rep_src, "code_no_nonstandard_plot_legend_or_axis_text") == "FAIL"
+    assert rep_src["summary"]["gate"] == "BLOCK"
+
+    good_src = write_src(
+        tmp_path,
+        "clean_axis.R",
+        'p <- ggplot(df, aes(score, ligand)) + labs(y = "Prioritized CAF ligand")\n',
+    )
+    rep_ok = lint_source(good_src)
+    assert status_of(rep_ok, "code_no_nonstandard_plot_legend_or_axis_text") == "PASS"
+
+
+def test_mixed_subset_violin_boxplot_reviewed_while_inner_iqr_passes(tmp_path):
+    mixed = write_src(
+        tmp_path,
+        "mixed_vb.R",
+        'p <- ggplot() +\n'
+        '  geom_violin(data = df_train, aes(grp, val)) +\n'
+        '  geom_boxplot(data = df_val, aes(grp, val))\n',
+    )
+    rep_mixed = lint_source(mixed)
+    assert status_of(rep_mixed, "code_no_mixed_subset_violin_boxplot") == "REVIEW"
+    assert "code_no_mixed_subset_violin_boxplot" in rep_mixed["summary"]["tier2_review_rules"]
+    assert rep_mixed["summary"]["gate"] == "ALLOW"
+
+    inner_iqr = write_src(
+        tmp_path,
+        "inner_iqr.R",
+        'p <- ggplot(df, aes(grp, val)) +\n'
+        '  geom_violin(trim = FALSE) +\n'
+        '  geom_boxplot(width = 0.16, outlier.shape = NA)\n',
+    )
+    rep_ok = lint_source(inner_iqr)
+    assert status_of(rep_ok, "code_no_mixed_subset_violin_boxplot") == "PASS"
+    assert rep_ok["summary"]["gate"] == "ALLOW"

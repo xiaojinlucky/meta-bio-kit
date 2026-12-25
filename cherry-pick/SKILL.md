@@ -3,7 +3,7 @@ name: cherry-pick
 description: 当用户需要梳理生物医学或组学数据的阳性主线、锁定约 3 篇 CNS 核心骨架论文、按逻辑节点小步出图（每节点 1–3 张先看图拍板再 1:1 精修）并生成对照文献整图的离线 HTML 审阅工作台时使用。不用于全自动代写论文、Word 稿件导出、合作者加密打包、git cherry-pick 或单图纯微调字号。
 compatibility: 核心脚本（scripts/build_workbench.py、scripts/check_plot_spec.py、scripts/run_regression_checks.py、scripts/check_public_config.py、scripts/upgrade_workbench_html.py）只需要 Python 3.10+ 标准库即可运行；如果本机装有 answer-me-with-html（am.mjs）和 Node.js，会自动复用它的图纸/卡片/纸张主题、卡片评论、段落标注和一键回复功能（没有时自动退回内置纯 Python 离线页面）；Pillow（压缩版 HTML）、PyMuPDF（矢量 PDF 质检）和 Playwright（浏览器交互测试）均为可选。
 metadata:
-  version: "3.4.4"
+  version: "3.4.5"
   category: scientific-research
 ---
 
@@ -55,13 +55,13 @@ metadata:
 
 不要在没得到确认前一口气跑完十几张图还全部精修。每次只推进 **1 个逻辑节点（1–3 张核心图）**，刷新审阅网页让你看过图、确认思路没跑偏后，再精修图件并进入下一个节点。
 
-### 3. 完整走完核心文献的 `Figure A → F` 顺序，不拆碎片
+### 3. 完整走完核心文献的 `Figure A → F` 顺序，不拆碎片，不误删核心骨架与算法基准主图
 
-核心参考文献的整套 `Figure A → F` 是一步推一步的证明过程。在自己数据上默认按这套完整顺序从头走到尾，严禁跳过上游推导只挑孤立的下游图（比如跳过 A–C 直接只画 D 和 F）。只有当本课题确实缺少某种数据或实验条件时，才显式标注缺失原因并给出替代说明。
+核心参考文献的整套 `Figure A → F` 是一步推一步的证明过程。在自己数据上默认按这套完整顺序从头走到尾，严禁跳过上游推导只挑孤立的下游图（比如跳过 A–C 直接只画 D 和 F）；修剪支线时必须保护承重步骤（如模块—性状关联等）和选主模型的算法基准排名主图，不得将其降格删成过程图。只有当本课题确实缺少某种数据或实验条件时，才显式标注缺失原因并给出替代说明。
 
-### 4. 不自造指标，不混画层级，也不在同一森林图叠加未校正与校正双口径
+### 4. 不自造指标，不混画层级，单指标排序仅高亮 `#1`，也不在同一森林图叠加双口径
 
-画图所用的指标必须来自顶刊常见做法或分析包原生输出，不能自己编造没有文献依据的综合打分。也不能把不同生物学层级（比如一级细胞大类和二级亚类）、不同统计单位（样本级和细胞级）或不同量纲（表达量和阳性率）混在同一根坐标轴或色阶里；森林图每行只展示锁定的单一主估计值 + 95% CI + `P`，不在同一画布防御性并列未校正（`Raw r/ρ`、`Unadjusted/Crude OR/HR`）与校正（`Partial r/ρ`、`Adjusted OR/HR`）双口径。画正式图前先跑 `scripts/check_plot_spec.py` 检查（传入 `chart_family` 与 `suite_peers` 时一并核验同课题纵向一致性），确需并排展示异量纲数据时拆成各自独立标尺和图例的多轨道布局。
+画图所用的指标必须来自顶刊常见做法或分析包原生输出，不能自己编造没有文献依据的综合打分。也不能把不同生物学层级（比如一级细胞大类和二级亚类）、不同统计单位（样本级和细胞级）、不同量纲（表达量和阳性率）混在同一根坐标轴或色阶里，**同图内并排子图也必须统一 `geom`（如全部 Boxplot，禁左小提琴右箱线）**；**单量化指标排序基准图仅高亮绝对指标第 1 名（`#1`）**，不额外高亮次优组合；森林图每行只展示锁定的单一主估计值 + 95% CI + `P`，不在同一画布防御性并列未校正（`Raw r/ρ`、`Unadjusted/Crude OR/HR`）与校正（`Partial r/ρ`、`Adjusted OR/HR`）双口径。画正式图前先跑 `scripts/check_plot_spec.py` 检查（传入 `chart_family` 与 `suite_peers` 时一并核验同课题纵向一致性），确需并排展示异量纲数据时拆成各自独立标尺和图例的多轨道布局。
 
 ### 5. 画图双轴对齐：横向学核心文献，纵向锚定唯一原型统一全课题同图型
 
@@ -102,7 +102,7 @@ python <技能目录>/scripts/build_workbench.py --config <课题工作台目录
 开始前读 [顶刊画图标准与 7 项审图清单](references/03-plotagent-cell-rules.md)。
 
 1. **画布干干净净，每张图独立导出**：画面里只放给审稿人和读者看的信息，不把后端筛选过程、自定义分级、奇怪符号或图底方法注脚留在图上；每个 Panel 单独导出 300 dpi PNG 和可编辑矢量 PDF，不在图里硬拼多图。
-2. **画图前先查层级与原型锚点一致性，再按优先级出图**：正式动笔前填一份最小 `plot_spec.json`（推荐附上 `chart_family`、`canonical_anchor_id` 与 `suite_peers`），跑 `python <技能目录>/scripts/check_plot_spec.py <spec.json>` 检查层级、单位、单主估计值森林图（`no_defensive_raw_adjusted_dual_estimate`）、同课题同图型纵向一致性（`suite_chart_family_consistency`）、原型锚点一致性（`suite_prototype_anchor_consistency`）及禁止主观/拼合旧草稿风格（`no_subjective_or_stitched_visual_style`）。按「核心文献 1:1 复刻 → 单一已核验 SFL `template_id` 或主分析包自带函数」锁定并登记至 `SUITE_VISUAL_ANCHOR_REGISTRY.tsv`，同一图型家族共用单一辅助绘图函数。
+2. **画图前先查层级与原型锚点一致性，再按优先级出图**：正式动笔前填一份最小 `plot_spec.json`（推荐附上 `chart_family`、`canonical_anchor_id` 与 `suite_peers`），跑 `python <技能目录>/scripts/check_plot_spec.py <spec.json>` 检查层级、单位、单主估计值森林图（`no_defensive_raw_adjusted_dual_estimate`）、同图内 `geom` 一致性（`intra_panel_geom_consistency`）、单量化指标排序仅高亮 `#1`（`single_metric_top1_highlight`）、同课题同图型纵向一致性（`suite_chart_family_consistency`）、原型锚点一致性（`suite_prototype_anchor_consistency`）及禁止主观/拼合旧草稿风格（`no_subjective_or_stitched_visual_style`）。按「核心文献 1:1 复刻 → 单一已核验 SFL `template_id` 或主分析包自带函数」锁定并登记至 `SUITE_VISUAL_ANCHOR_REGISTRY.tsv`，同一图型家族共用单一辅助绘图函数。
 3. **逐 Panel 过硬性程序检查和 7 项审图**：每张图导出后必须跑 PDF 与脚本检查（环境装有完整质检工具时优先调用），**硬拦截** `no_nonstandard_plot_legend_or_axis_text` / `code_no_nonstandard_plot_legend_or_axis_text`（严格区分图内图例 `plot legend` 和图外图注 `figure legend / caption`，禁止把脚本拼接串、内部缩写、误差棒/排序/作者年份/样本比例括号以及 `Fraction (%)` 单位冲突写进图面，自明时省去多余顶部大标题和图例标题）、`no_defensive_dual_raw_adjusted_forest` / `code_no_defensive_dual_raw_adjusted_forest`（禁在同一森林图叠加未校正与校正双口径估计）、图底方法注脚（`no_canvas_method_footnote`）和多余白边（`no_excessive_whitespace`）；修改本技能规则后跑 `scripts/run_regression_checks.py` 复测全部回归用例：
 
 ```text

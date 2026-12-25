@@ -143,6 +143,13 @@ NONSTANDARD_CANVAS_TEXT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.I,
         ),
     ),
+    (
+        "top_n_filter_count_on_canvas",
+        re.compile(
+            r"^Top\s+\d+\s+(?:enriched|differentially|upregulated|downregulated|significant|marker|prioritized|non-responder|responder|candidate|ranked|target|ligand|pathway|regulon|module|feature|gene)s?\b",
+            re.I,
+        ),
+    ),
 )
 
 
@@ -1973,6 +1980,33 @@ def lint_source(source_path: str | Path) -> dict[str, Any]:
         "A QC-specific overlay or legend needs evidence and real-output review" if qc_hits
         else "No QC-specific custom threshold shape/legend evidence found",
         qc_hits,
+    ))
+
+    # Flag scripts that supply explicit subset data= to both geom_violin() and geom_boxplot(),
+    # while allowing standard geom_violin() + inner geom_boxplot(width = ...) IQR overlays.
+    violin_subset_calls = [
+        (start, end)
+        for start, end in _source_call_ranges(code, re.compile(r"\bgeom_violin\s*\(", re.I))
+        if re.search(r"\bdata\s*=", code[start:end], re.I)
+    ]
+    boxplot_subset_calls = [
+        (start, end)
+        for start, end in _source_call_ranges(code, re.compile(r"\bgeom_boxplot\s*\(", re.I))
+        if re.search(r"\bdata\s*=", code[start:end], re.I)
+    ]
+    mixed_vb_hits = []
+    if violin_subset_calls and boxplot_subset_calls:
+        for start, _ in violin_subset_calls[:3] + boxplot_subset_calls[:3]:
+            mixed_vb_hits.append({
+                **_line_location(text, start),
+                "evidence": "geom_violin(data = ...) and geom_boxplot(data = ...) both present in one script",
+            })
+    findings.append(Finding(
+        "code_no_mixed_subset_violin_boxplot", 2, "REVIEW" if mixed_vb_hits else "PASS",
+        "同一脚本对不同子集分别使用 geom_violin(data = ...) 与 geom_boxplot(data = ...)；"
+        "请确认同层级并排对比是否应统一为一致分布图型（标准 geom_violin() + 内嵌 geom_boxplot(width = ...) 不受影响）"
+        if mixed_vb_hits else "未在同一脚本检测到混用子集级 geom_violin 与 geom_boxplot",
+        mixed_vb_hits,
     ))
 
     return {

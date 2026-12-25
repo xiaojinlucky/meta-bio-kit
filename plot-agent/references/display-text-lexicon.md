@@ -35,6 +35,7 @@
 | **6. 评分、调控子与 TF** | `custom_risk_score`、`TF_act`、`*TF1* (+)`、`NFIB_regulon`、`AUC_val` | `Pathway activity score`、`Signature score`、`Module score`、`Regulon activity`、`z score`；人类基因斜体，调控子正体无空格 `NFIB(+)`（`parse = FALSE`） | *Cancer Cell* 2024 `doi:10.1016/j.ccell.2024.08.020` Fig. 3 |
 | **7. 临床、生存、森林与评估** | `HR (95%CI)`、`OR_adj`、`FPR`、`TPR`、`OS_prob`、`Standardized beta (95% CI)` | `Hazard ratio (95% CI)`、`Odds ratio (95% CI)`、`Standardized β`、`1 − Specificity`、`Sensitivity`、`Overall survival probability`、`Time (months)` | *Cancer Cell* 2024 Fig. 3；通用医学出版规范 |
 | **8. 降维、亚群与统计符号** | `Harmony UMAP 1`、`Seurat UMAP_2`、`Fib01 (ECM-high, QC)`、`vs.`、`+1.32`、`n.s.` | `UMAP 1` / `UMAP 2`（或 `UMAP_1` / `UMAP_2`）；纯净亚群名（如 `c05 PI16+ Fib` 或 `Fib01`）；比较词 `versus`、真负号 `−`、去前导 `+`、热图非显著格留白不印 `n.s.` | *Cell* 2023–2024 & *Cancer Cell* 2024–2025 |
+| **9. 轴标筛选计数（`Top N`）** | `Top 15 non-responder CAF ligands`、`Top 18 genes`、`Top 10 enriched pathways` | 剥离 `Top N` 筛选计数，仅保留纯对象名（`Prioritized CAF ligand`、`Gene`、`Enriched pathway`），具体条数移入图外 `figure legend / caption` | *Cell* / *Cancer Cell* 常规排版 |
 
 ---
 

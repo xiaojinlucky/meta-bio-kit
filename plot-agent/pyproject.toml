@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plotagent"
-version = "1.4.2"
+version = "1.4.3"
 description = "Scientific figure visual guidelines, palette registry, SFL/Bizard bridge scripts, deterministic PDF/source linter, and lossless whitespace trimmer"
 license = {text = "MIT"}
 requires-python = ">=3.10"

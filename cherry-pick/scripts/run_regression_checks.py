@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the 27 historical-failure regression cases against cherry-pick (stdlib only)."""
+"""Run the 28 historical-failure regression cases against cherry-pick (stdlib only)."""
 
 from __future__ import annotations
 
@@ -736,6 +736,78 @@ def run_case(case: dict) -> tuple[bool, str]:
             return False, f"unanchored_stitched_style=true was not blocked: {r_flag}"
 
         return True, "shared bizard-0570 allowed, mixed template_id/canonical_anchor_id blocked, and stitched/subjective visual style blocked"
+
+    if kind == "intra_panel_geom_and_top1_guard":
+        exp_ver = case.get("expect_skill_version")
+        if exp_ver:
+            skill_txt = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+            if f'version: "{exp_ver}"' not in skill_txt:
+                return False, f'SKILL.md missing version: "{exp_ver}"'
+
+        base_spec = {
+            "plot_code": "D_UNIFORM",
+            "upstream_logic_node": "node-3",
+            "is_manuscript_fig": True,
+            "is_quantitative": True,
+            "visual_tier": "tier2_integrated_pkg_viz",
+            "package_name": "ggplot2",
+            "plot_function": "geom_boxplot",
+            "facet_geoms": ["boxplot", "boxplot", "boxplot"],
+            "selection_rule": "single_quantitative_metric",
+            "highlight_count": 1,
+            "highlighted_ranks": [1],
+            "series": [
+                {
+                    "label": "Score",
+                    "metric_name": "risk_score",
+                    "biological_level": "sample_clinical",
+                    "metric_family": "expression",
+                    "unit": "z_score",
+                    "aggregation_unit": "patient",
+                    "channel": "y_axis",
+                    "geom": "boxplot",
+                    "provenance": "standard_stat",
+                }
+            ],
+        }
+        r_ok = validate_plot_spec(base_spec)
+        if r_ok["gate"] != "PASS":
+            return False, f"uniform boxplot + top1 highlight unexpectedly blocked: {r_ok['blocks']}"
+
+        mixed_facet = json.loads(json.dumps(base_spec))
+        mixed_facet["plot_code"] = "D_MIXED_FACET"
+        mixed_facet["facet_geoms"] = ["violin", "boxplot", "boxplot"]
+        r_mf = validate_plot_spec(mixed_facet)
+        if r_mf["gate"] != "BLOCK" or "intra_panel_geom_consistency" not in {b["rule"] for b in r_mf["blocks"]}:
+            return False, f"mixed facet_geoms was not blocked: {r_mf}"
+
+        mixed_series = json.loads(json.dumps(base_spec))
+        mixed_series["plot_code"] = "D_MIXED_SERIES"
+        mixed_series["facet_geoms"] = ["boxplot", "boxplot"]
+        mixed_series["series"].append({
+            "label": "Score B",
+            "metric_name": "risk_score",
+            "biological_level": "sample_clinical",
+            "metric_family": "expression",
+            "unit": "z_score",
+            "aggregation_unit": "patient",
+            "channel": "y_axis",
+            "geom": "violin",
+            "provenance": "standard_stat",
+        })
+        r_ms = validate_plot_spec(mixed_series)
+        if r_ms["gate"] != "BLOCK" or "intra_panel_geom_consistency" not in {b["rule"] for b in r_ms["blocks"]}:
+            return False, f"mixed series geom was not blocked: {r_ms}"
+
+        bad_top1 = json.loads(json.dumps(base_spec))
+        bad_top1["plot_code"] = "M_MULTI_HL"
+        bad_top1["highlight_count"] = 2
+        bad_top1["highlighted_ranks"] = [1, 4]
+        r_hl = validate_plot_spec(bad_top1)
+        if r_hl["gate"] != "BLOCK" or "single_metric_top1_highlight" not in {b["rule"] for b in r_hl["blocks"]}:
+            return False, f"non-top1 highlight [1, 4] was not blocked: {r_hl}"
+
+        return True, "uniform facet boxplot & #1 highlight allowed; mixed facet/series geom & [1, 4] highlight blocked"
 
     return False, f"unknown case kind: {kind}"
 

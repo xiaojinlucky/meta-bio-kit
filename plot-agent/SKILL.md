@@ -4,7 +4,7 @@ description: 制作、检查或修整科研数据图时使用：提供画图前 
 license: MIT
 compatibility: 核心检查与桥接能力支持 Windows、macOS、Linux（Python 3.10+）；PDF 矢量检查需单独安装 PyMuPDF，无损去白边可选 pdfCropMargins，图库检索可选配套开源 Scientific Figure Library（SFL）。
 metadata:
-  version: "1.4.2"
+  version: "1.4.3"
   category: scientific-research
 ---
 
@@ -41,7 +41,7 @@ metadata:
 - **禁止自定义指标、小图案与画布底注**：禁止自造无文献背书的复合指标、装饰小图标/统计摘要盒、画布底注（`Target pool:`、阈值漏斗、分位数截断或后端状态文字）；不把质控计数拆成额外散点形状，也不用 `jet` / `rainbow` 表达连续数值。
 - **固定配色与独立导出**：同一课题共用的分类颜色通过具名映射持续复用，不随子集筛选重新抽色；默认逐 panel 独立导出可编辑矢量 PDF（R 用 `cairo_pdf` 或 `svglite` 且禁用 `showtext`，Matplotlib 设 `pdf.fonttype = 42`）和同 layout 的 300 dpi PNG。
 - **物理线宽、字体上下标与标题克制**：R `CairoPDF` 统一用 `lw_pt <- function(pt) pt / ggplot2::.pt` 与 `stroke_pt <- function(pt) 1.506 * lw_pt(pt)`；Linux 需真嵌入 `Arial-BoldItalicMT` 而切换 `grDevices::cairo_pdf` 时，局部按 `0.75×` 描边差异校准（`lw_gc(pt) = (pt / 0.75) / ggplot2::.pt`、`stroke_gc(pt) = 1.506 * lw_gc(pt)`），均以 PyMuPDF 实测 `[0.50, 1.50] pt` 为准。人类基因斜体，蛋白/调控子用正体单串 `TF(+)`（`parse = FALSE`）；Linux 纯 `Arial` 上下标改用 `paste()` 纯 Unicode `plotmath`（禁用 `%*%`/`~` 避免嵌入 `SymbolMT`），父字号 `≥ 10.0 pt`；轴标/分面条自明时默认省略主标题（`OMIT`），确需标题 `≤ 33` 字符且不含 `(n = ...)` 或 `vs`。
-- **双轴一致性硬规（5 类常驻图型家族）**：每个常驻图型家族按「横向对标文献原图 + 纵向锁定唯一真实原型（`SUITE_VISUAL_ANCHOR_REGISTRY.tsv` + 单一辅助绘图函数）」统一成套图件，禁止拼合旧草稿或主观改款（细则见 [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) §2.1 与 [科研视觉规范与交付自查](references/cell-figure-guidelines.md) §2.2）：① **森林图**：单主估计值 + 95% CI + `P`（禁未校正与校正双口径同图叠加），统一 `est (low, high)`、`k`/`n` 分列、粗斜 `P`、底部单行图例；② **富集与方向排序**：自明时 `title = NULL`，色彩已编码显著性时不挂冗余 `FDR`/`P` 文字列，右侧图例统一字号与 `Size → Colorbar` 顺序，统一 `Percent expressed`；③ **表达点图**：全课题锁死单一 z-score 发散色阶 + 单一非负顺序色阶，连续顺序色阶按语义分离（未标准化 `Average expression` 与 `−log₁₀(FDR)` 显著性暖色阶区分），基因全斜体；④ **热图**：同一相关性/效应指标跨图共用同一发散色阶，格内文字动态 WCAG 对比度 `>= 4.5:1`；⑤ **组间分布图**：按数据层级统一 `geom`（临床患者级全 Boxplot + 散点，单细胞级全 Violin + 内框，禁混画）。
+- **双轴一致性硬规（5 类常驻图型家族）**：每个常驻图型家族按「横向对标文献原图 + 纵向锁定唯一真实原型（`SUITE_VISUAL_ANCHOR_REGISTRY.tsv` + 单一辅助绘图函数）」统一成套图件，禁止拼合旧草稿或主观改款，多轮批量重构前建立 `PRE_*_HASH_LOCK.json` 保护未受影响面板（细则见 [`plotdata` 准备与双轮顶刊审校规范](references/plotdata-and-visual-audit.md) §2.1 与 [科研视觉规范与交付自查](references/cell-figure-guidelines.md) §2.2）：① **森林图**：单主估计值 + 95% CI + `P`（禁未校正与校正双口径同图叠加），统一 `est (low, high)`、`k`/`n` 分列、粗斜 `P`、底部单行图例；② **富集与方向排序**：自明时 `title = NULL`（禁轴标写 `Top N` 筛选计数），单量化指标排序仅高亮第 1 名（`#1`），色彩已编码显著性时不挂冗余 `FDR`/`P` 文字列，右侧图例统一字号与 `Size → Colorbar` 顺序，统一 `Percent expressed`；③ **表达点图**：全课题锁死单一 z-score 发散色阶 + 单一非负顺序色阶，连续顺序色阶按语义分离（未标准化 `Average expression` 与 `−log₁₀(FDR)` 显著性暖色阶区分），基因全斜体；④ **热图**：同一相关性/效应指标跨图共用同一发散色阶（可比面板锁相同上下限），格内文字动态 WCAG 对比度 `>= 4.5:1`；⑤ **组间分布图**：同图内并排子图与跨图同层级统一 `geom`（临床患者级全 Boxplot + 散点，单细胞级全 Violin + 内框，禁混画，仅极稀疏 `n < 5` 层降级为单点+中位横线）。
 
 ### 第三步：运行确定性检查与去白边
 

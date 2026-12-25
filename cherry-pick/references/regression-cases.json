@@ -197,7 +197,7 @@
         "is_quantitative": true,
         "visual_tier": "tier2_sfl_catalog",
         "template_id": "plotagent-bar-0002",
-        "y_label": "NI+CZM gain",
+        "y_label": "AB+CD gain",
         "series": [
           {
             "label": "Composite gain",
@@ -463,17 +463,24 @@
     },
     {
       "id": "RC26",
-      "title": "单主估计值森林图阻断 Raw/Unadjusted+Partial/Adjusted 双口径叠画，并校验同课题同图型纵向一致性（v3.4.4）",
+      "title": "单主估计值森林图阻断 Raw/Unadjusted+Partial/Adjusted 双口径叠画，并校验同课题同图型纵向一致性（v3.4.5）",
       "category": "dual_axis_consistency",
       "kind": "dual_estimate_and_suite_consistency",
-      "expect_skill_version": "3.4.4"
+      "expect_skill_version": "3.4.5"
     },
     {
       "id": "RC27",
-      "title": "同图型家族原型锚点一致性（共享 bizard-0570 放行，混用不同 SFL template_id 阻断）及主观拼合视觉风格阻断（v3.4.4）",
+      "title": "同图型家族原型锚点一致性（共享 bizard-0570 放行，混用不同 SFL template_id 阻断）及主观拼合视觉风格阻断（v3.4.5）",
       "category": "prototype_anchor_consistency",
       "kind": "prototype_anchor_and_no_stitch_guard",
-      "expect_skill_version": "3.4.4"
+      "expect_skill_version": "3.4.5"
+    },
+    {
+      "id": "RC28",
+      "title": "同图内并排子图统一 geom（阻断左小提琴右箱线）与单量化指标排序仅高亮 #1（v3.4.5）",
+      "category": "intra_panel_and_top1_highlight",
+      "kind": "intra_panel_geom_and_top1_guard",
+      "expect_skill_version": "3.4.5"
     }
   ]
 }
