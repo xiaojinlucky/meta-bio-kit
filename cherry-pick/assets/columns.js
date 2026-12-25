@@ -797,7 +797,14 @@
       b.addEventListener('click', onClick);
       return b;
     };
-    const nodes = [mk('‹', '上一步', () => rvGo(-1), idx <= 0)];
+    const prevTrack = rvStepbar.querySelector('.review-stepbar-track');
+    const prevTrackScroll = prevTrack ? prevTrack.scrollLeft : 0;
+    const prevModId = rvStepbar.dataset.moduleId || '';
+    const curModId = (cur && stepById.has(cur)) ? stepById.get(cur).module_id : '';
+    const prevBtn = mk('‹', '上一步', () => rvGo(-1), idx <= 0);
+    const nextBtn = mk('›', '下一步', () => rvGo(1), idx < 0 || idx >= order.length - 1);
+    const track = document.createElement('div');
+    track.className = 'review-stepbar-track';
     for (const it of items) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -808,16 +815,30 @@
       b.title = it.full;
       b.setAttribute('aria-current', String(it.id === cur));
       b.addEventListener('click', () => jumpStep(it.id));
-      nodes.push(b);
+      track.append(b);
     }
-    nodes.push(mk('›', '下一步', () => rvGo(1), idx < 0 || idx >= order.length - 1));
-    rvStepbar.replaceChildren(...nodes);
+    track.addEventListener('wheel', ev => {
+      if (track.scrollWidth > track.clientWidth + 1 && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
+        ev.preventDefault();
+        track.scrollLeft += ev.deltaY;
+      }
+    }, { passive: false });
+    rvStepbar.dataset.moduleId = curModId;
+    rvStepbar.replaceChildren(prevBtn, track, nextBtn);
+    if (prevModId === curModId && prevTrackScroll > 0) track.scrollLeft = prevTrackScroll;
     if (focusKey) {
       let f = null;
       if (focusKey === 'step') f = rvStepbar.querySelector('[aria-current="true"]');
       else f = [...rvStepbar.querySelectorAll('.review-step-arrow')].find(x => x.getAttribute('aria-label') === focusKey && !x.disabled);
       if (!f) f = rvStepbar.querySelector('[aria-current="true"]');
       if (f) f.focus({ preventScroll: true });
+    }
+    const activeChip = track.querySelector('[aria-current="true"]');
+    if (activeChip && track.scrollWidth > track.clientWidth + 1) {
+      const tr = track.getBoundingClientRect();
+      const cr = activeChip.getBoundingClientRect();
+      if (cr.left < tr.left + 8) track.scrollLeft += cr.left - tr.left - 8;
+      else if (cr.right > tr.right - 8) track.scrollLeft += cr.right - tr.right + 8;
     }
     const activeTab = navStream ? navStream.querySelector('[aria-current="true"][data-wt-module],[aria-current="true"][data-review-group]') : null;
     if (navStream && activeTab && navStream.scrollWidth > navStream.clientWidth) {

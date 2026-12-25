@@ -523,6 +523,100 @@ def main() -> None:
         pg.evaluate("document.documentElement.style.removeProperty('--am-scale')")
         gate("A−/A+ 极值（0.8/1/1.5）下字号阶梯单调、图注 ≥ 10.5px", all(v["ok"] for v in mono.values()), mono)
 
+        # 8b) 双栏网格与步骤芯片条零越界（遍历全部逻辑节点 × 52%/30% 分栏 × 1.0/1.5 字号）
+        unique_node_steps: list[tuple[str, str]] = []
+        seen_mods: set[str] = set()
+        for mod, s in stream:
+            mid = mod.get("module_id", "")
+            if mid not in seen_mods:
+                seen_mods.add(mid)
+                unique_node_steps.append((mid, s["step_id"]))
+        orig_layout = pg.evaluate(
+            """() => {
+              const cols = document.querySelector('.review-columns');
+              return {
+                split: cols ? cols.style.getPropertyValue('--rv-split') : '',
+                scale: document.documentElement.style.getPropertyValue('--am-scale')
+              };
+            }"""
+        )
+        overflow_bad = []
+        for mid, sid in unique_node_steps:
+            pg.evaluate(f"location.hash = '{sid}'")
+            wait_active(pg, sid)
+            for sp in ("52%", "30%"):
+                for sc in ("1", "1.5"):
+                    res = pg.evaluate(
+                        """([sp, sc]) => {
+                          const cols = document.querySelector('.review-columns');
+                          const leftCol = document.querySelector('.review-column:not(.review-right-col)');
+                          const rightCol = document.querySelector('.review-right-col') || (cols ? cols.querySelectorAll(':scope > .review-column')[1] : null);
+                          const splitter = document.querySelector('.review-splitter');
+                          const leftTitle = leftCol ? leftCol.querySelector('.review-column-title') : null;
+                          const leftScroll = document.getElementById('review-left');
+                          if (!cols || !leftCol || !rightCol || !splitter || !leftTitle || !leftScroll) {
+                            return { ok: false, why: 'missing layout element' };
+                          }
+                          cols.style.setProperty('--rv-split', sp);
+                          document.documentElement.style.setProperty('--am-scale', sc);
+                          void leftCol.offsetWidth;
+                          void rightCol.offsetWidth;
+                          const spR = splitter.getBoundingClientRect();
+                          const lcR = leftCol.getBoundingClientRect();
+                          const ltR = leftTitle.getBoundingClientRect();
+                          const lsR = leftScroll.getBoundingClientRect();
+                          const arrows = [...leftTitle.querySelectorAll('.review-step-arrow')].map(el => el.getBoundingClientRect());
+                          const arrowsInTitle = arrows.length === 2 && arrows.every(r =>
+                            r.left >= ltR.left - 1 && r.right <= ltR.right + 1 &&
+                            r.top >= ltR.top - 1 && r.bottom <= ltR.bottom + 1
+                          );
+                          const checks = {
+                            leftColNoX: leftCol.scrollWidth <= leftCol.clientWidth + 1,
+                            rightColNoX: rightCol.scrollWidth <= rightCol.clientWidth + 1,
+                            leftColBound: lcR.right <= spR.left + 1,
+                            leftTitleBound: ltR.right <= spR.left + 1,
+                            leftScrollBound: lsR.right <= spR.left + 1,
+                            leftScrollNoX: leftScroll.scrollWidth <= leftScroll.clientWidth + 1,
+                            arrowsInTitle
+                          };
+                          const ok = Object.values(checks).every(Boolean);
+                          return {
+                            ok,
+                            checks,
+                            metrics: {
+                              leftColSW: leftCol.scrollWidth, leftColCW: leftCol.clientWidth,
+                              rightColSW: rightCol.scrollWidth, rightColCW: rightCol.clientWidth,
+                              leftScrollSW: leftScroll.scrollWidth, leftScrollCW: leftScroll.clientWidth,
+                              lcRight: Math.round(lcR.right * 10) / 10,
+                              ltRight: Math.round(ltR.right * 10) / 10,
+                              lsRight: Math.round(lsR.right * 10) / 10,
+                              spLeft: Math.round(spR.left * 10) / 10
+                            }
+                          };
+                        }""",
+                        [sp, sc],
+                    )
+                    if not res["ok"]:
+                        overflow_bad.append({"module": mid, "step": sid, "split": sp, "scale": sc, **res})
+        pg.evaluate(
+            """(orig) => {
+              const cols = document.querySelector('.review-columns');
+              if (cols) {
+                if (orig.split) cols.style.setProperty('--rv-split', orig.split);
+                else cols.style.removeProperty('--rv-split');
+              }
+              if (orig.scale) document.documentElement.style.setProperty('--am-scale', orig.scale);
+              else document.documentElement.style.removeProperty('--am-scale');
+            }""",
+            orig_layout,
+        )
+        pg.wait_for_timeout(80)
+        gate(
+            "双栏网格与步骤芯片条零越界（遍历全节点 × 52%/30% 分栏 × 1.0/1.5 字号）",
+            not overflow_bad,
+            overflow_bad[:6],
+        )
+
         # 9) 滚动同步：左栏滚动 → 右栏跟随
         if len(stream) >= 2:
             target = stream[-1][1]["step_id"]

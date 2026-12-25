@@ -454,6 +454,12 @@
       "title": "师兄带读顺序（分析目的->图->怎么看这张图+名词解释->核心意义->下一步）、缺带读提醒、未解释陌生术语提醒与死物动词提醒",
       "category": "mentor_walkthrough",
       "kind": "mentor_walkthrough_guard"
+    },
+    {
+      "id": "RC25",
+      "title": "多图卡节点（16 张）双栏 CSS Grid 轨道防撑宽越界、步骤芯片条横滚与窄屏复位保护",
+      "category": "dual_column_layout",
+      "kind": "dual_column_overflow_guard"
     }
   ]
 }

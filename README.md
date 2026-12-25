@@ -8,7 +8,7 @@
   <a href="#实拍效果与验证结果">实拍效果</a> ·
   <a href="#三大模块如何工作">三大模块</a> ·
   <a href="#安装与-5-分钟上手">快速上手</a> ·
-  <a href="#仓库目录与-24-项自动检查">目录与 24 项自检</a> ·
+  <a href="#仓库目录与-25-项自动检查">目录与 25 项自检</a> ·
   <a href="#常见问题与适用范围">常见问题</a>
 </p>
 
@@ -28,7 +28,7 @@
 
 | 模块 | 当前版本 | 核心职责 | 自带工具与验证情况 |
 |---|---|---|---|
-| **[`cherry-pick`](./cherry-pick/)** | `v3.4.1` | 先定约 3 篇参考骨架（默认顶刊，按需切换毕业/MVP 复刻并分层过滤防膨胀），沿着完整 `Figure A → F` 顺序每次只推 1–3 张图，再生成离线双栏网页带读审图 | `build_workbench.py`、`check_plot_spec.py`、`lint_figure_pdf.py`、`24 项` 自动回归检查 |
+| **[`cherry-pick`](./cherry-pick/)** | `v3.4.2` | 先定约 3 篇参考骨架（默认顶刊，按需切换毕业/MVP 复刻并分层过滤防膨胀），沿着完整 `Figure A → F` 顺序每次只推 1–3 张图，再生成离线双栏网页带读审图 | `build_workbench.py`、`check_plot_spec.py`、`lint_figure_pdf.py`、`25 项` 自动回归检查 |
 | **[`bio-code`](./bio-code/)** | `v1.2.1` | 先查官方教程与本机包内文档再动笔，按线性风格把耗时计算和取数画图彻底拆成两段脚本（默认无主标题、`cairo_pdf` 1:1 线宽模板） | `audit_bio_script.py` 静态检查脚本、`15 项` 单元测试 |
 | **[`plot-agent`](./plot-agent/)** | `v1.4.0` | 协同本地开源图库 SFL 按 22 类几何图型选图，提供 `plotdata` 顶刊口径审计、真实文献防空中楼阁协议、主标题与展示文字顶刊词表、确定性 PDF/源码硬检查与无损裁白边 | `figure_lint.py`、`trim_whitespace.py`、`sfl_bridge/` 桥接脚本、自动化测试集（`72` 项通过，`4` 项可选环境跳过） |
 
@@ -55,7 +55,7 @@
 
 ### 实测与回归验证记录
 
-- **`cherry-pick v3.4.1`**：内置 `24 项` 常见生信分析与图表错误自动回归用例（`RC01`–`RC24`），支持按课题目标双轨选骨架（默认 CNS 正刊/主要子刊，按需切换毕业/轻实验 MVP 复刻）与分层索引防上下文膨胀。
+- **`cherry-pick v3.4.2`**：内置 `25 项` 常见生信分析与图表错误自动回归用例（`RC01`–`RC25`），修复多图卡节点下双栏 CSS Grid 越界并新增步骤芯片条横向滚动与窄栏防溢出加固，支持按课题目标双轨选骨架（默认 CNS 正刊/主要子刊，按需切换毕业/轻实验 MVP 复刻）与分层索引防上下文膨胀。
 - **`bio-code v1.2.1`**：内置静态检查脚本与 `15 项` 单元测试（默认绘图模板移除硬编码主标题，并修正 R `cairo_pdf` 线宽换算公式为 `pt / ggplot2::.pt`）。在 `v1.0.0` 阶段曾针对「空间转录组流程拆分」「已有 Bulk RNA-seq 脚本整理」「工程项目边界」三个独立场景做过对比评测：加载 `bio-code` 组检查通过率为 **100.0%**，未加载对照组为 **86.7%**（对照组出现了 1,600 余行重型封装及擅改旧脚本参数位置的问题）。
 - **`plot-agent v1.4.0`**：新增画图前 `plotdata` 顶刊口径审计、真实已发表文献原页核对协议（防空中楼阁）、默认无主标题与反“草台班子”自定义词表，以及 `no_report_style_main_title` / `code_no_report_style_main_title`、原始库 ID（`HALLMARK_*`/`GOBP_*`/`KEGG_*`）、后端 `snake_case` 字段和软件名占轴硬拦截；自动化测试集通过 `72 项` 用例（另有 `4 项` 依赖可选外部组件时按环境跳过）。
 
@@ -146,7 +146,7 @@ AI 默认生成的生信代码往往带着浓重的工程开发习惯：要么�
 git clone https://github.com/xiaojinlucky/meta-bio-kit.git
 cd meta-bio-kit
 
-# 运行 cherry-pick 的 24 项常见错误自动回归检查（预期输出：24/24 PASS, 0 FAIL）
+# 运行 cherry-pick 的 25 项常见错误自动回归检查（预期输出：25/25 PASS, 0 FAIL）
 python cherry-pick/scripts/run_regression_checks.py
 
 # 运行 bio-code 的 15 项单元测试与公开脱敏检查（预期输出：Ran 15 tests ... OK）
@@ -220,7 +220,7 @@ python plot-agent/scripts/sfl_bridge/prepare_local_cases.py --cases-dir ./my_cas
 
 ---
 
-## 仓库目录与 24 项自动检查
+## 仓库目录与 25 项自动检查
 
 ```text
 meta-bio-kit/
@@ -233,10 +233,10 @@ meta-bio-kit/
 │   ├── cherry-pick-workflow.png
 │   ├── bio-code-workflow.png
 │   └── plot-agent-workflow.png
-├── cherry-pick/                        # 模块 1：v3.4.1 · 分析主线梳理与离线双栏审图
+├── cherry-pick/                        # 模块 1：v3.4.2 · 分析主线梳理与离线双栏审图
 │   ├── SKILL.md                        # 技能主说明、师兄带读与去 AI 味第一铁律及四阶段流程
 │   ├── README.md                       # cherry-pick 独立说明
-│   ├── references/                     # 文献参考、分步方法、审图清单、阅读层规范与 24 项检查用例
+│   ├── references/                     # 文献参考、分步方法、审图清单、阅读层规范与 25 项检查用例
 │   ├── assets/                         # 离线页面样式表与左右联动脚本
 │   └── scripts/
 │       ├── check_plot_spec.py          # 画图前检查指标层级、统计单位、图型来源与图例文案格式
@@ -244,7 +244,7 @@ meta-bio-kit/
 │       ├── lint_figure_pdf.py          # 检查绘图代码与 PDF 文案，并用 pdfCropMargins 裁白边
 │       ├── check_public_config.py      # 扫描公开页面是否残留内部路径或内部字段词
 │       ├── upgrade_workbench_html.py   # 将旧版双视图工作台 HTML 原地平滑升级为单流带读版
-│       ├── run_regression_checks.py    # 运行 24 项常见错误自动回归检查（RC01–RC24）
+│       ├── run_regression_checks.py    # 运行 25 项常见错误自动回归检查（RC01–RC25）
 │       └── verify_reading_layer.py     # 可选的浏览器阅读层排版与交互验收脚本
 ├── bio-code/                           # 模块 2：v1.2.1 · 计算与画图拆分、线性科研脚本规范
 │   ├── SKILL.md                        # 技能主说明、三种使用模式与核心规范
@@ -268,15 +268,15 @@ meta-bio-kit/
     └── tests/                          # PDF 碰撞、规则契约、色板、无损去白边与桥接脚本测试集
 ```
 
-### `cherry-pick` 内置的 24 项自动回归检查（`RC01`–`RC24`）
+### `cherry-pick` 内置的 25 项自动回归检查（`RC01`–`RC25`）
 
-我们在真实课题中反复遇到过 24 类典型问题，现已全部写成可自动复测的回归用例（运行 `python cherry-pick/scripts/run_regression_checks.py`）：
+我们在真实课题中反复遇到过 25 类典型问题，现已全部写成可自动复测的回归用例（运行 `python cherry-pick/scripts/run_regression_checks.py`）：
 
 - **避免过度统计防御与无关对照（`RC01`、`RC02`、`RC08`）**：拦截少数生物学重复样本上强行做单细胞伪批量、多分组主图塞满稀疏样本点、主图混入无关防御对照或未显著探索阴性行。
 - **守住指标层级和统计单位（`RC04`、`RC05`、`RC06`、`RC07`、`RC11`）**：拦截一级细胞大类与二级亚类混在同一对比轴、多种量纲硬压进 0–1 轴、表达量与阳性率共用同一色阶、自造无顶刊先例的复合指标；带有各自独立标尺与独立图例的多轨道复合图则正常放行。
 - **保持文献主线与因果一致（`RC03`、`RC13`、`RC17`、`RC18`）**：拦截跳过上游 `Figure A–C` 只拿孤立下游 `D/F` 拼图、一口气跳过人看图确认门禁、上游图提前剧透后续研究对象或同批对比方向倒挂，以及借外部数据验证前不核对疾病和细胞背景。
 - **保证师兄带读可读性与去 AI 味（`RC19`、`RC20`、`RC21`、`RC24`）**：强制每张图配齐「核心意义与主线作用」与三层渐进披露（防数字墙堆积），按照「分析目的 → 看图 → 怎么看这张图+名词解释 → 核心意义 → 下一步」排布，并对缺失带读、未解释陌生缩写、「柱 1 / 聚类粒度」类翻译腔以及「把图织进主线」类死物配活人动作写法发出提醒。
-- **守住画图规范、图例文案与交付边界（`RC09`、`RC10`、`RC12`、`RC14`、`RC15`、`RC16`、`RC22`、`RC23`）**：校验复刻受限优先走 SFL 或 `SCOP`/`OmicVerse` 原生图而禁退化手搓图；在 `check_plot_spec.py` 与 `lint_figure_pdf.py` 双端硬拦截脚本拼接串、内部缩写、误差棒/排序/作者年份/样本比例括号、`Fraction (%)` 单位冲突、`showtext` 毁文字层与图底方法注脚；同时核验左栏单流排版、禁内部词泄露与技能边界（止步于离线 HTML，不越界生成 Word 或加密包）。
+- **守住画图规范、图例文案与交付边界（`RC09`、`RC10`、`RC12`、`RC14`、`RC15`、`RC16`、`RC22`、`RC23`、`RC25`）**：校验复刻受限优先走 SFL 或 `SCOP`/`OmicVerse` 原生图而禁退化手搓图；在 `check_plot_spec.py` 与 `lint_figure_pdf.py` 双端硬拦截脚本拼接串、内部缩写、误差棒/排序/作者年份/样本比例括号、`Fraction (%)` 单位冲突、`showtext` 毁文字层与图底方法注脚；同时核验左栏单流排版、多图卡双栏轨道防越界与步骤芯片条横滚、禁内部词泄露与技能边界（止步于离线 HTML，不越界生成 Word 或加密包）。
 
 ---
 

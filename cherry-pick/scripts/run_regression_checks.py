@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the 16 historical-failure regression cases against cherry-pick (stdlib only)."""
+"""Run the 25 historical-failure regression cases against cherry-pick (stdlib only)."""
 
 from __future__ import annotations
 
@@ -444,6 +444,88 @@ def run_case(case: dict) -> tuple[bool, str]:
             if "MISSING_HOW_TO_READ" not in err or "UNEXPLAINED_TERM" not in err or "AI_COPY_SMELL" not in err:
                 return False, f"mentor checks missed warnings: {err[:280]}"
             return True, "mentor reading order, MISSING_HOW_TO_READ, UNEXPLAINED_TERM & AI_COPY_SMELL verified"
+
+    if kind == "dual_column_overflow_guard":
+        import re as _re
+
+        exp_ver = case.get("expect_skill_version")
+        if exp_ver:
+            skill_txt = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+            if f'version: "{exp_ver}"' not in skill_txt:
+                return False, f'SKILL.md missing version: "{exp_ver}"'
+
+        with tempfile.TemporaryDirectory() as td:
+            wb_dir = Path(td) / "wb"
+            subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "build_workbench.py"), "--init", str(wb_dir)],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            cfg_path = wb_dir / "workbench.json"
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            base_steps = cfg["nodes"][0]["steps"]
+            ms_tpl = next((s for s in base_steps if s.get("card_role") == "manuscript"), base_steps[0])
+            pr_tpl = next((s for s in base_steps if s.get("card_role") != "manuscript"), base_steps[-1])
+            many_steps = []
+            for i in range(1, 17):
+                is_ms = i <= 4
+                st = json.loads(json.dumps(ms_tpl if is_ms else pr_tpl))
+                st["step_id"] = f"panel-P{i}"
+                st["code"] = f"图{i}"
+                st["step_no"] = f"步骤 1.{i}"
+                st["title"] = f"多图卡防越界测试第 {i} 项"
+                st["card_role"] = "manuscript" if is_ms else "process"
+                st.pop("cross_links", None)
+                if is_ms:
+                    st["figure_id"] = f"Figure 1{chr(64 + i)}"
+                else:
+                    st.pop("figure_id", None)
+                many_steps.append(st)
+            cfg["nodes"][0]["steps"] = many_steps
+            cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+            out_html = Path(td) / "many16.html"
+            p = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "build_workbench.py"),
+                    "--config",
+                    str(cfg_path),
+                    "--out",
+                    str(out_html),
+                    "--shell",
+                    "standalone",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            if p.returncode != 0:
+                return False, f"16-card build failed: {p.stderr[:260]}"
+            h = out_html.read_text(encoding="utf-8")
+            m_col = _re.search(r"\.review-column\{([^}]*)\}", h)
+            if not m_col or "grid-template-columns:minmax(0,1fr)" not in m_col.group(1) or "overflow:hidden" not in m_col.group(1):
+                return False, f"missing desktop .review-column grid-template-columns/overflow guard: {m_col.group(0) if m_col else None}"
+            m_trk = _re.search(r"\.review-stepbar-track\{([^}]*)\}", h)
+            if not m_trk or "overflow-x:auto" not in m_trk.group(1):
+                return False, f"missing .review-stepbar-track overflow-x:auto: {m_trk.group(0) if m_trk else None}"
+            nar_blocks = _re.findall(r"@media\(max-width:780px\)\{(.*?)\r?\n\}", h, _re.S)
+            if not nar_blocks:
+                return False, "missing @media(max-width:780px) block"
+            nar_txt = "\n".join(nar_blocks)
+            if ".review-column{display:block;overflow:visible}" not in nar_txt or ".review-stepbar-track{flex-wrap:wrap;overflow:visible}" not in nar_txt:
+                return False, "missing narrow-screen overflow:visible resets for .review-column / .review-stepbar-track"
+            for js_needle in (
+                "review-stepbar-track",
+                "rvStepbar.replaceChildren(prevBtn, track, nextBtn)",
+                "track.scrollLeft += ev.deltaY",
+                "const activeChip = track.querySelector('[aria-current=\"true\"]')",
+                "track.scrollLeft +=",
+            ):
+                if js_needle not in h:
+                    return False, f"missing JS stepbar-track snippet: {js_needle}"
+            return True, "16-card dual-column grid clamp, stepbar-track scroll, narrow reset & active-chip sync verified"
 
     return False, f"unknown case kind: {kind}"
 

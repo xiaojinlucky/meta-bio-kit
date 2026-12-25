@@ -1,6 +1,6 @@
 # cherry-pick
 
-这是一个面向生物医学和组学数据分析的 Agent Skill（当前版本 `v3.4.0`）。它把选参考论文、按完整 `Figure A → F` 顺序小步推进、拆分科研脚本、顶刊画图质检，以及**像师兄师姐手把手带读一样的离线双栏 HTML 审阅网页**整合在同一个轻量技能包里。
+这是一个面向生物医学和组学数据分析的 Agent Skill（当前版本 `v3.4.2`）。它把选参考论文、按完整 `Figure A → F` 顺序小步推进、拆分科研脚本、顶刊画图质检，以及**像师兄师姐手把手带读一样的离线双栏 HTML 审阅网页**整合在同一个轻量技能包里。
 
 ## 核心特点
 
@@ -18,7 +18,7 @@
 - `references/03-plotagent-cell-rules.md`：前后端分离、画图选型优先级、逐 Panel 图内图例与轴标硬检以及 7 项审图清单。
 - `references/04-human-use-and-html.md`：师兄带读卡片写法、去 AI 味 6 条与去翻译腔 3 条、输出前自检清单及 `workbench.json` 模板说明。
 - `references/reading-layer-spec.md`：页面排版、正图高亮、字号阶梯与浏览器交互检查说明。
-- `references/regression-cases.json`：从真实课题常见问题整理出的 24 项固定自动回归用例。
+- `references/regression-cases.json`：从真实课题常见问题整理出的 25 项固定自动回归用例。
 - `scripts/build_workbench.py`：纯 Python 标准库离线 HTML 构建器，支持 `--init`、`--mirror`、带读框渲染、AI 味与未解释术语提醒、防内部路径泄露和内容安全策略（CSP）哈希校验。
 - `scripts/check_plot_spec.py`、`scripts/run_regression_checks.py`：画图前语义核对器与全套回归测试脚本。
 - `scripts/lint_figure_pdf.py`：轻量 PDF 与绘图代码检查脚本（含逐 Panel `plot legend` / 轴标硬检与 `pdfCropMargins` 无损裁白边）。

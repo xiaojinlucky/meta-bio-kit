@@ -3,7 +3,7 @@ name: cherry-pick
 description: 当用户需要梳理生物医学或组学数据的阳性主线、锁定约 3 篇 CNS 核心骨架论文、按逻辑节点小步出图（每节点 1–3 张先看图拍板再 1:1 精修）并生成对照文献整图的离线 HTML 审阅工作台时使用。不用于全自动代写论文、Word 稿件导出、合作者加密打包、git cherry-pick 或单图纯微调字号。
 compatibility: 核心脚本（scripts/build_workbench.py、scripts/check_plot_spec.py、scripts/run_regression_checks.py、scripts/check_public_config.py、scripts/upgrade_workbench_html.py）只需要 Python 3.10+ 标准库即可运行；如果本机装有 answer-me-with-html（am.mjs）和 Node.js，会自动复用它的图纸/卡片/纸张主题、卡片评论、段落标注和一键回复功能（没有时自动退回内置纯 Python 离线页面）；Pillow（压缩版 HTML）、PyMuPDF（矢量 PDF 质检）和 Playwright（浏览器交互测试）均为可选。
 metadata:
-  version: "3.4.1"
+  version: "3.4.2"
   category: scientific-research
 ---
 
